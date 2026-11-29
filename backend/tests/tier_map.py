@@ -121,6 +121,9 @@ TEST_FILE_TIERS: dict[str, tuple[str, ...]] = {
     "test_chat_maintenance_pure.py": ("fast", "security"),  # 6a-12b: the maintenance URL's user, null/invalid retention refused before any connection, settings and guard list
     "test_chat_retention_migration_0014.py": ("fast", "security"),  # 6a-12b: migration 0014 (nullable retention, 30 to 3650 or null) never changes a row; refusals
     "test_chat_retention.py": ("db", "security"),  # 6a-12b: retention only through app_chat_maint, null keeps everything, usage events, stale pending, blank queue and the purge outbox
+    "test_chat_leaks.py": ("db", "security", "slow"),  # 6a-13c: canaries of other tenants, users, classes, removed documents and staff-only fields reach no route, event or prompt
+    "test_chat_logs.py": ("db", "security", "slow"),  # 6a-13c: question, answer, source, title, name and e-mail canaries in no log record or audit row on every chat path
+    "security/test_prove_it_fails_chat.py": ("db", "security", "slow"),  # 6a-13c: each service-level chat rule broken on purpose turns the leak or log check red
     "test_sse_transport.py": ("db",),  # 6a-9b: F11, stream not buffered and disconnect reaching the generator through the stack
     "test_ml_fetch_model.py": ("fast",),
     "test_ml_loader_async.py": ("fast",),

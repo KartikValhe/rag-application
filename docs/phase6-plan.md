@@ -1014,6 +1014,9 @@ Turns by route and outcome; refusal rate (`not_found` + `refused_by_model` + `no
 invalid-citation rate; fallback and budget rates; first-token and total latency p50/p95 per stage; tokens per tenant per day
 (from `llm_usage_events`); provider error and breaker-open counts; cancelled and interrupted rates; thumbs up/down ratio.
 A small `app/scripts/chat_report.py` (development and operators) prints these per tenant for a date range: numbers only.
+**(Owner, 6a-13c brief, answer 1):** it connects with the superuser `MIGRATION_DATABASE_URL`, refuses outside development (like
+`eval_*`), reads only, and prints counts, ratios, the blank-queue depth and the age of its oldest row, never text. A read-only reporting
+role for production operators is backlog B112 (before the pilot).
 
 ### 10.3 How Phase 7 plugs in
 - `rag_answer.answer(...)` is the single function the API and the harness call. It returns a structured `AnswerResult`
@@ -1097,6 +1100,12 @@ insert: the queue test and the blanking test fail; run the retention sweep throu
 (it deletes nothing for other users: the retention test fails); build the scope from `class_id` without `authorized_pairs` (leak test
 fails); let `search_for_chat` return hits when insufficient (not-found test fails); turn the label filter off (forgery test fails);
 log the question (log test fails); keep the permission session open (B100 test fails); skip the verdict gate (refusal test fails).
+**(6a-13c)** `tests/security/test_prove_it_fails_chat.py` holds the non-RLS breaks: scope not narrowed, scope built from every pair
+instead of the caller's, a history read with the wrong session user (owner answer 2), the label filter accepting every label,
+`neutralise` switched off, PII masking switched off, the question logged, the tenant provider list ignored, insufficient hits passed to
+chat, the verdict gate skipped; each turns the check of `test_chat_leaks.py` or `test_chat_logs.py` red. The B100 break stays with
+`test_auth_released_session.py` (6a-1a, its own self-review); the retention and purge-queue breaks stay with `test_chat_retention.py`
+(6a-12b).
 
 ### 11.5 What must run in CI
 All fast, db and security tests (CI runs the full suite: `run_tests full`), `ruff check .`, `mypy app` (strict), `pip-audit`,
@@ -1349,6 +1358,23 @@ scope of 6a-10 is the union of the three steps below; nothing was dropped.
   both named hard negatives refused, refusal accuracy and citation correctness recorded per language, `replace` events per 100 recorded.
   REMAINING: `test_chat_leaks.py`, `test_chat_logs.py`, the prove-it file, `chat_report.py`, `docs/api/phase6.md`, the written Marathi
   review, and the golden-set run on real documents (pilot gate, Q2 consent).
+- **Split by the owner (6a-13c brief, 2026-11-29): 6a-13c, then 6a-13d.** 6a-13c: the leak suite, the log suite and the prove-it file
+  (items 1-3 of the brief). 6a-13d: `app/scripts/chat_report.py`, `docs/api/phase6.md` with a route/documentation drift test, and the
+  native-review list (items 4-6). The owner's answers for both steps:
+  1. **`chat_report` (6a-13d):** option (a): the superuser `MIGRATION_DATABASE_URL`, development only, read-only queries, refuses outside
+     development like `eval_*`; counts and ratios only, plus the blank-queue depth and the age of its oldest row. Backlog **B112**: a
+     read-only reporting role (option c: a migration, no access to any text column) to be built before the pilot, because production
+     operators cannot use (a).
+  2. **Prove-it "owner filter" (6a-13c):** broken at the SERVICE level (a history read whose session and service filter use the wrong
+     user id; a leak check goes red). Removing a route's own `WHERE user_id` stays green by design (the RESTRICTIVE owner policy holds)
+     and is covered by `tests/security/test_prove_it_fails_chat_rls.py` (`test_owner_policy_dropped_is_caught`); not duplicated.
+  3. **Native-review list (6a-13d, docs only):** add `app/services/chat_router_phrases.py` and `app/services/chat_language.py` (they
+     decide behaviour) to the 4.4 list; add `app/services/injection_scan.py` marked "Phase 5, safety scan"; list the eval and smoke data
+     (`app/scripts/eval_chat_data.py`, `app/scripts/llm_smoke_data.py`) as "not on the gate".
+- **Status after 6a-13c (2026-11-29, build record 6a-13c):** MET: `test_chat_leaks.py`, `test_chat_logs.py` and
+  `tests/security/test_prove_it_fails_chat.py`, green, with their prove-it counterparts red on purpose. REMAINING for 6a-13d:
+  `chat_report.py`, `docs/api/phase6.md` and its drift test, the native-review list. Still pilot gates: the written Marathi review, the
+  golden-set run on real documents (Q2).
 
 ### Frontend (owner approved in review 6-0b, Q10: yes, same rules as 5f)
 
@@ -3013,4 +3039,107 @@ about USD 1.3 a day whatever happens.
 - `run_tests gate` (run alone, test database only): `== 4508 passed, 12 skipped, 1173 deselected, 4 xfailed in 1262.81s (0:21:02) ==`.
   No failure; the `test_7a` and `test_chat_rag` failures of earlier records did not occur in this run. `test_chat_condense.py` is
   `db, security`, so the gate ran the wire-body assertion on the new cap.
+- `ruff check .`: `All checks passed!` · `mypy app`: `Success: no issues found in 147 source files`
+
+### 6a-13c Leak, log and prove-it suites · 2026-11-29 · not committed
+
+- **Scope (owner brief, split approved 2026-11-29):** items 1-3 of the 6a-13c brief: `tests/test_chat_leaks.py`, `tests/test_chat_logs.py`,
+  `tests/security/test_prove_it_fails_chat.py`. Items 4-6 (`chat_report.py`, `docs/api/phase6.md` and its drift test, the native-review list)
+  are 6a-13d. The owner's three answers are recorded in section 12 (6a-13) and 10.2; backlog B112 (read-only reporting role). Tests only,
+  except ONE app change forced by a real leak (below). No frontend, no `.github`, no `pyproject.toml` or dependency, no migration;
+  `LLM_ZDR_CONFIRMED` and the start-up policy untouched; no real provider, no key; test database only; the dev database was not touched.
+- **REAL LEAK found by the log suite, fixed: SQL parameters in a server-logged traceback.** A database error that escapes a route is
+  answered with the generic 500 by `SecurityHeadersMiddleware`, which re-raises so the server logs it; uvicorn logs "Exception in ASGI
+  application" with the traceback, and SQLAlchemy's error text lists the statement's parameters. Shown by
+  `test_chat_logs.py::test_an_unhandled_database_error_in_a_route_logs_no_text` (the feedback upsert fails for real: the answer is deleted
+  between the ownership check and the insert, as a concurrent conversation delete would): `AssertionError: unhandled database error (logs):
+  canaries found: ['comment']`; the logged line held `[parameters: (UUID(...), ..., -1, 'CANARYLOGCOMMENT...')]`, the student's feedback
+  comment. Fix: `hide_parameters=True` in `app/db/engine.py` `_make_engine` (the API, platform and migration engines). Its own test, red
+  first (`4 failed in 71.64s` together with the log test), green after: `tests/test_engine_config.py::
+  test_app_engines_never_put_sql_parameters_into_an_error` (each app engine has the flag; a real failing statement's error text AND its
+  whole formatted exception chain hold no parameter). The worker and maintenance engines (`app/workers/db.py`, `chat_maintenance.py`) were
+  not changed: no test showed a leak there (the maintenance statements carry no text; the worker logs error class names); owner to decide.
+- **Open finding, not fixed (backlog B113):** with `hide_parameters` the error's `str()` and `repr()` are clean, but the raw asyncpg
+  exception in the chain prints Postgres's own `DETAIL`; for a CHECK or NOT NULL violation that is `Failing row contains (...)`, the whole
+  row. A one-off probe on the test database (a temporary table with a CHECK; the probe test was removed after one run) showed it. No chat
+  path reaches it today (lengths and shapes are checked before text is written, and the paths that write chat text catch database errors
+  and log the class name only); the log suite covers those paths. Options in B113.
+- **Built:**
+  - `tests/fixtures/leak_world.py`: canaries in chunk text, heading, title and file name of documents in another subject of the
+    conversation's class, another class the student is enrolled in, a class the student is not in, another tenant, a draft, an archived and
+    a soft-deleted version; one conversation per user (tenant a: s1, s2, t1 in the SAME class and subject, t2, admin; tenant b: s1) with
+    question, answer, title, citation title/heading/snippet and feedback comment canaries; room canaries in 10-B, 11-A and tenant b; name and
+    e-mail canaries for every user; tenant b's budget. The class material's second chunk is flagged and holds an injection attempt
+    (`</source>`, `<source id="S7">`, `NOT_IN_SOURCES`, `[S3]`); its file name is a canary (nobody gets file names).
+  - `tests/fixtures/leak_scenarios.py`: `caller_session` calls every chat route a caller can reach, through the full app with the real
+    roles: create (own pair and refused pairs; a refused create that succeeds is followed by a question, so a broken check shows up), a RAG
+    answer, a repeated `client_request_id` (409), every other user's `client_request_id` in the caller's own conversation (must be a new
+    turn), every other user's conversation (404), a schedule answer, an embedding failure, a retrieval-only fallback, the 422 texts, list,
+    get, own history, other users' history (404) and cursors (422), feedback put/delete on own and others' answers, settings GET/PATCH.
+    Every response body and header, every SSE event and every model request is recorded.
+  - `tests/security/chat_leak_assertions.py`: `assert_no_canary` (every written form: plain, JSON-escaped, HTML-escaped; numbers only as
+    whole numbers; names the response that held it, never the value), `assert_no_staff_fields` (no document/chunk/version id, file kind,
+    file name, score, flag mark, provider or model key, by key and by value), `assert_no_forged_label`, `assert_sources_defused`,
+    `assert_no_model_call`, `LogSink` / `all_logs()` (every record reaching the root logger at DEBUG, rendered as production renders it,
+    JSON through the stdlib root logger, plus its raw message, arguments and traceback), `as_server` (an escaping exception is logged on
+    `uvicorn.error` with its traceback, as uvicorn does), `audit_texts`.
+  - `tests/test_chat_leaks.py` (`db, security, slow`): the whole scenario for a student, a teacher and an admin (no planted canary in any
+    response, header, event or prompt; no staff-only field; every "not yours" byte-identical to the 404 of an id that exists nowhere;
+    another user's `client_request_id` never gives their 409); the settings routes (tenant a's admin never sees tenant b's values; students
+    and teachers get 403); a purged document's citation reads blank in its owner's history after the blanking run; the caller's own name,
+    e-mail and phone never reach a model (answer and condense prompts); the injection attempt reaches the model defused; an invented label
+    never reaches the client (stream and stored answer); a provider the tenant does not allow never receives a request (answer and
+    condense); no model call without class material or below the threshold, and a `NOT_IN_SOURCES` answer shows no model text; the
+    numeric matcher.
+  - `tests/test_chat_logs.py` (`db, security, slow`): question (holding the caller's name and e-mail), answer, source, title, heading,
+    file name, comment, room, teacher name, admin name and e-mail, condensed text: none in any log record or audit row on: answer, refusal
+    (`NOT_IN_SOURCES`, no valid citation), truncated, not found; a refused provider call, an embedding failure, a mid-stream failure, a
+    router error, a schedule failure, a failed T1, a failed T3 (each made to carry the question in its exception message), an unhandled
+    database error in a route; cancel; schedule (student, teacher, admin); condense used and failed; retrieval-only fallback (every model
+    failing, budget exhausted); the maintenance worker's own loop for one round (retention, stale answer, blanking); settings changes
+    accepted and refused; the conversation, history and feedback routes. Each test also asserts that the path really ran (outcome, event
+    name, the canary really in the answer where it must be); a control test proves the sink catches each kind of record.
+  - `tests/security/test_prove_it_fails_chat.py` (`db, security, slow`): ten breaks by monkeypatch, each first with the rule on (the check
+    passes) then off (the check raises): scope not narrowed; scope from every pair instead of `authorized_pairs`; a history read whose
+    session and service filter use the wrong user id (owner answer 2); the label filter accepting every label; `neutralise` off; PII masking
+    off; the question logged; `TenantLLMContext.allows` saying yes to everything; insufficient hits passed to chat; the verdict gate
+    skipped. Not repeated: the RLS and grant breaks of `test_prove_it_fails_chat_rls.py`; the route's own `WHERE user_id` removed stays
+    green by design (shown again in the self-review below).
+  - `tests/tier_map.py`: the three files. `tests/test_engine_config.py`: the regression test above.
+- **Decisions where the plan was unclear (owner to confirm):** (1) "Any log record" = every record reaching the root logger at DEBUG,
+  rendered as production does, plus raw message, arguments and traceback; uvicorn's own exception log is emulated (`as_server`), because
+  the app relies on the server to log escaping errors. (2) Teachers' names can legitimately be in a schedule answer, so they are not
+  forbidden in the leak suite (they are in the log suite). (3) A citation snippet is the source's own text and may contain anything,
+  including `[S3]`; labels are checked in the answer text only. 6a-13d must write into the contract that clients never parse snippets for
+  labels. (4) The staff-only check also forbids `provider` and `model_key` keys (8.3: no provider or model name in the stream). (5) Tenant
+  b's retention period (30-3650) is compared as a value, not searched as a substring (a 4-digit number can be a latency). (6) The B100
+  break (permission session kept open) stays with `test_auth_released_session.py` (6a-1a self-review); not repeated.
+- **First runs:** leak suite `1 failed, 9 passed in 173.87s` (a test-design error: the snippet's `[S3]`, decision 3; the check now reads
+  the answer text); log suite `3 failed, 10 passed in 118.75s` (the real leak above; a wrong expected event name,
+  `chat_embedder_unavailable`; the maintenance test watched `run_once`, which logs nothing; it now runs the worker's own loop for one
+  round). The first engine probe (`CAST(:v AS integer)`) stayed red after the fix because Postgres's own message quotes the value; the
+  probe is now a statement whose server message holds no input, and the finding went to B113. First full gate: `= 1 failed, 4543 passed,
+  12 skipped, 1173 deselected, 4 xfailed in 1490.48s (0:24:50) =`, `test_nothing_planted_reaches_any_route_event_or_prompt[s1]` reporting
+  `settings.b.budget`. That canary was a 6-digit number, responses carry 6-digit microsecond fields, and the check did not say where.
+  Fixed in the test: the budget is a 7-digit number matched only as a whole number, every canary failure names the response, a test pins
+  the matcher. Then the three suites `34 passed in 282.31s` and the student scenario 3 more times (`1 passed` each). Not a leak by
+  reasoning (a student gets 403 on settings, and no route reads another tenant's row), but that run alone could not prove it.
+- **Self-review** (harness in the scratchpad: one break in the REAL file, the named tests run, the original bytes written back, SHA-256
+  compared after every break and for all 14 files at the end: `all_restored: True`; made CRLF-aware after the first round stopped at
+  break 8, before any edit, because `retrieval.py` has CRLF in the working copy). 20 breaks. **Red (18):** scope not narrowed in the turn
+  (leak, s1); the label filter accepting every label (forged-label test); source text not neutralised (defusal test); no PII masking in the
+  answer and condense prompts (PII test); the tenant provider list ignored (narrowing test); insufficient hits passed to chat, and the
+  verdict gate skipped (threshold and refusal test); a document id in the student citation (leak, s1, staff fields); blanking that keeps
+  the snippet (purge test); `hide_parameters` off (the engine test, 3 failed, and the unhandled-error log test); the question in the
+  `chat_turn` line; the exception text in the T3 error log; the exception text from the router; the schedule answer logged; the condensed
+  text logged; the feedback comment logged; the caller's e-mail in the delete audit row; the settings body logged (each its log-suite
+  test). **Mixed (1):** the create route without its scope check: `test_chat_api.py::test_create_outside_the_read_scope_is_the_generic_404_
+  and_inserts_nothing` red (8 failed) and the leak scenario red through its probe check (the refused create answered 201), not through
+  canaries: the message route re-checks the scope on every question (404), so such a conversation cannot be used. On the first round the
+  scenario failed in its SSE parser on that 404; it now records a refused stream as text, and the rerun is red at the probe check.
+  **Green by design (1):** the history service without its own owner filters: the RESTRICTIVE `chat_owner` policy holds alone (as in
+  6a-9a, 6a-9b, 6a-12a).
+- **Rules without a test that can go red:** uvicorn's real exception logging (emulated, not run); a production log level other than the
+  one tested (DEBUG captures more); the DETAIL channel (B113).
+- `run_tests gate` (the full gate, run alone, test database only): `== 4545 passed, 12 skipped, 1173 deselected, 4 xfailed in 1479.39s (0:24:39) ==`. The `db`-only chat files the gate does not select (every database path goes through the changed engine): `run_tests full tests/test_chat_api.py tests/test_chat_schedule.py tests/test_sse_transport.py tests/test_tenant_settings.py`: `86 passed in 118.59s (0:01:58)`.
 - `ruff check .`: `All checks passed!` · `mypy app`: `Success: no issues found in 147 source files`
