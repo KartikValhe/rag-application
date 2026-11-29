@@ -29,6 +29,7 @@ in-scope distractors that fill the six final hits, so the helper must find a lea
 TEST database only: the module fixture asserts current_database() ends in _test before anything runs.
 """
 
+import dataclasses
 import os
 import uuid
 from collections.abc import Awaitable, Callable
@@ -60,10 +61,14 @@ from tests.security.retrieval_assertions import (
     assert_absent,
     contents,
     run_search,
+    search_config,
     search_in_session,
 )
 
 pytestmark = pytest.mark.asyncio
+
+# The one superuser search of test_7a (RLS bypassed, every tenant's chunks visible): 120 s instead of the 5 s default.
+PRIVILEGED_SEARCH_TIMEOUT_MS = 120_000
 
 
 @pytest.fixture(autouse=True)
@@ -228,8 +233,12 @@ async def test_7a_rls_alone_holds_and_bypassing_it_is_caught(
     assert result.hits, "the search itself worked (tenant A's own chunks)"
 
     privileged = await _privileged_session_for(a.id)  # superuser: RLS bypassed
+    # Without RLS this one search scans the chunks of EVERY tenant in the test database (tens of thousands of
+    # left-over test tenants, backlog B111), which can run past the 5 s statement timeout and end as search_timeout
+    # before the leak can be shown. Only this privileged call gets a long timeout; the assertions are unchanged.
+    slow_ok = dataclasses.replace(search_config(), statement_timeout_ms=PRIVILEGED_SEARCH_TIMEOUT_MS)
     try:
-        result = await search_in_session(privileged, scope, _q(foreign), fake_embedder())
+        result = await search_in_session(privileged, scope, _q(foreign), fake_embedder(), slow_ok)
     finally:
         await privileged.rollback()
         await privileged.close()
