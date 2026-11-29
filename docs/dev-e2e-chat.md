@@ -1,0 +1,303 @@
+# Runbook: end-to-end chat check on the dev stack (step 6a-14)
+
+Owner-run, PowerShell, **sample data only**. It checks the real path once: login → class and subject → conversation → question → retrieval over a published sample document → real Groq model → server-sent stream → citations. The tool is `backend/app/scripts/chat_e2e.py`; the stream it reads is described in `docs/api/phase6.md`.
+
+The agent that wrote this runbook has not run any of it against the dev database or the dev stack. The backup and restore commands of section 1 were rehearsed on the **test** database into a throwaway database (dump 18 MB, restore exit 0, same 34 tables, extensions `citext pgcrypto plpgsql vector`, grants and forced RLS intact); everything else is untried until you run it.
+
+Expected time, start to finish: about 25 minutes the first time (about 5 minutes of it is the question run). The paragraph "Time" at the end of each section says what is waiting.
+
+All commands start from the repository root `D:\Devnectar\rag-application` unless a `cd` says otherwise. Paths with `backend\` are relative to it.
+
+---
+
+## 0. Before you start
+
+- Docker Desktop is running and `docker compose up -d` has started Postgres (`rag-postgres`, port 5433), Redis and Mailpit.
+- No pytest, `run_tests`, `chat_report`, `eval_chat` or `llm_smoke` is running or will run until you finish section 7 (they share the Redis keys of the limits, section 8).
+- You know the demo passwords of the seeded users (listed in `README.md`, "demo accounts"). The runbook never writes them out and the script reads the student's one from an environment variable.
+
+---
+
+## 1. Back up the dev database (do this first)
+
+```powershell
+$backupDir = Join-Path $env:USERPROFILE "rag-backups"      # outside the repo: the dump holds all dev data
+New-Item -ItemType Directory -Force $backupDir | Out-Null
+$stamp = Get-Date -Format "yyyyMMdd-HHmmss"
+$dump = Join-Path $backupDir "ragplatform-before-chat-$stamp.dump"
+
+docker exec rag-postgres pg_dump -U postgres -Fc -f /tmp/ragplatform-before-chat.dump ragplatform
+docker cp rag-postgres:/tmp/ragplatform-before-chat.dump $dump
+docker exec rag-postgres rm /tmp/ragplatform-before-chat.dump
+
+Get-Item $dump | Select-Object Name, Length             # a few MB or more, never 0
+docker cp $dump rag-postgres:/tmp/check.dump
+docker exec rag-postgres pg_restore --list /tmp/check.dump | Select-Object -First 6   # must print "dbname: ragplatform"
+docker exec rag-postgres rm /tmp/check.dump
+$dump                                                   # remember this path
+```
+
+Do not continue if `pg_dump` printed an error or the file is empty.
+
+**Restore later** (this is also the rollback of section 9; it replaces the whole dev database with the backup):
+
+```powershell
+# 1. stop the API and the worker (Ctrl+C in their windows; "docker compose stop api" if you used compose)
+docker cp $dump rag-postgres:/tmp/restore.dump
+docker exec rag-postgres psql -U postgres -d postgres -c "DROP DATABASE IF EXISTS ragplatform WITH (FORCE);"
+docker exec rag-postgres psql -U postgres -d postgres -c "CREATE DATABASE ragplatform;"
+docker exec rag-postgres pg_restore -U postgres -d ragplatform --exit-on-error /tmp/restore.dump
+docker exec rag-postgres rm /tmp/restore.dump
+cd backend; .\.venv\Scripts\Activate.ps1; alembic current; cd ..      # must show the revision you had before section 2
+```
+
+Time: about 10-60 seconds each way.
+
+---
+
+## 2. Apply migrations 0013 and 0014 to the dev database
+
+`alembic` reads `MIGRATION_DATABASE_URL` from `backend\.env` (the superuser URL of the dev database on port 5433).
+
+```powershell
+cd backend
+.\.venv\Scripts\Activate.ps1
+alembic current                  # expect: 0012 (head) or the revision you had. Write it down.
+alembic upgrade head             # applies everything pending: 0013 (chat tables, RLS, app_chat_maint grants) and 0014 (optional retention)
+alembic current                  # expect: 0014 (head)
+cd ..
+```
+
+If `alembic current` before the upgrade shows something **older than 0012**, stop and send that line back: more than the two chat migrations would run. 0014 refuses to run, and changes nothing, if a tenant setting holds fewer than 30 retention days (only possible if someone set one through the 6a-12a settings route); the message names how many rows.
+
+Time: a few seconds.
+
+---
+
+## 3. Settings in `backend\.env` (names only here; you type the values)
+
+Open `backend\.env` in an editor. Never paste its content into a chat or a report. The names:
+
+| Name | What to do |
+|---|---|
+| `SECRET_KEY` and `PLATFORM_SECRET_KEY` | **Two different random values**, each at least 32 characters. The app refuses to start with the committed placeholders (anything starting `change-me`, the two old example hex strings, anything shorter than 32 characters, or the two keys being equal). Generate each one straight to the clipboard and paste it into the file: `$b = New-Object byte[] 32; [Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($b); (($b \| ForEach-Object { $_.ToString("x2") }) -join "") \| Set-Clipboard`. Changing them signs every dev user out; log in again. |
+| `GROQ_API_KEY` | Your Groq key. Leave the line empty and the API never calls Groq. |
+| `CHAT_RAG_ENABLED` | `true`. While it is `false` every non-timetable question gets the fixed "assistant not available" error and nothing is searched or sent. |
+| `LLM_ANSWER_CHAIN` | `groq:openai/gpt-oss-120b`. **Not in the brief's list, but needed:** it is empty by default and then no model is ever called (answers are the retrieval-only fallback). |
+| `LLM_CONDENSE_CHAIN` | `groq:openai/gpt-oss-120b` (the model registered for condense in 6a-13b). Without it the follow-up question goes to retrieval unchanged. |
+| `LLM_ZDR_CONFIRMED` | **Leave it `false`.** Groq models start in development without it; it is the pilot gate and your decision, not part of this check. |
+| `CHAT_MAINT_DATABASE_URL` | **Leave it unset (absent or empty).** Setting it turns on the worker's chat maintenance (the retention delete and the stale-answer sweeper), which waits for client question Q4 and the per-tenant retention review (plan 8.8). The role `app_chat_maint` has no password in this repo on purpose. |
+| `EMBEDDING_MODEL_DIR` | Already `./models` if the e5-small files are in `backend\models\e5-small` (they are on this machine). Retrieval cannot embed the question without it (`search_unavailable`). |
+| `WORKER_DATABASE_URL` | Needed for the worker of section 5 (the `app_worker` role, example in `.env.example`). |
+
+Check what is set **without printing any secret** (secret names show only `set`, `EMPTY` or `MISSING`; the harmless settings show their value):
+
+```powershell
+$plain = "CHAT_RAG_ENABLED","LLM_ANSWER_CHAIN","LLM_CONDENSE_CHAIN","LLM_ZDR_CONFIRMED","EMBEDDING_MODEL_DIR","ENVIRONMENT"
+$secret = "SECRET_KEY","PLATFORM_SECRET_KEY","GROQ_API_KEY","CHAT_MAINT_DATABASE_URL","WORKER_DATABASE_URL"
+foreach ($n in $plain + $secret) {
+  $m = Select-String -Path backend\.env -Pattern "^\s*$n\s*=\s*(.*?)\s*$" | Select-Object -Last 1
+  $v = if ($m) { $m.Matches[0].Groups[1].Value } else { $null }
+  $state = if ($null -eq $v) { "MISSING" } elseif ($v -eq "") { "EMPTY" } elseif ($plain -contains $n) { $v } else { "set" }
+  "{0,-26} {1}" -f $n, $state
+}
+```
+
+Expected: `ENVIRONMENT development`, `CHAT_RAG_ENABLED true`, both chains `groq:openai/gpt-oss-120b`, `LLM_ZDR_CONFIRMED false` (or MISSING), `CHAT_MAINT_DATABASE_URL` **MISSING or EMPTY**, the two keys and `GROQ_API_KEY` `set`.
+
+If you will start the API with Docker Compose (section 4b) also put `SECRET_KEY` and `PLATFORM_SECRET_KEY` (the same two values) into the `.env` **next to `docker-compose.yml`**: compose refuses to start without them.
+
+---
+
+## 4. Start the API
+
+### 4a. Locally (recommended: its console shows the log of every request)
+
+```powershell
+cd backend
+.\.venv\Scripts\Activate.ps1
+uvicorn app.main:app --port 8000
+```
+
+Leave this window running the API and open a **new** PowerShell window (at the repository root) for everything after this. Start-up fails with a clear message if a key is a placeholder or two settings clash (for example a chain model that the start-up policy refuses). The first question loads the embedding model once (a few seconds, about 1.4 GB of memory).
+
+### 4b. With Docker Compose (instead of 4a, never both: port 8000)
+
+```powershell
+docker compose up -d --build api
+docker compose logs -f api         # Ctrl+C leaves the log; the container keeps running
+```
+
+The container reads the rest of its settings from the mounted `backend\.env` (the database and Redis URLs come from `docker-compose.yml` and point at the compose network). Stop it with `docker compose stop api`.
+
+Check it is up (from the new window):
+
+```powershell
+Invoke-RestMethod http://localhost:8000/health
+```
+
+Time: 5-20 seconds (a minute for the first compose build).
+
+---
+
+## 5. Seed users and index the sample document (only if the dev database has none)
+
+Check first. `student@acme.edu` should exist and Class 10-A should have a published document:
+
+```powershell
+docker exec rag-postgres psql -U postgres -d ragplatform -tAc "select email from app.users where email in ('student@acme.edu','teacher@acme.edu') order by 1"
+```
+
+### 5a. Seed (idempotent; it also resets the demo passwords to the documented ones)
+
+```powershell
+cd backend
+.\.venv\Scripts\Activate.ps1
+python -m app.scripts.seed
+cd ..
+```
+
+It creates the tenants `acme` and `default`, a student, teacher and admin each, Class 10-A (Mathematics and Physics), enrolments, teacher assignments and a published timetable for acme's 10-A (the question "When is my next lecture?" needs it). The seed prints the demo passwords; they are the dev ones in `README.md`.
+
+### 5b. Start the ingestion worker (a third PowerShell window)
+
+```powershell
+cd backend
+.\.venv\Scripts\Activate.ps1
+python -m app.workers.ingest
+```
+
+It exits with code 2 and says what is missing if `WORKER_DATABASE_URL`, Redis, `DOCUMENT_STORE_DIR` or the embedding model files are not right. It loads and verifies the model on start (a few seconds). Leave it running until the document is `ready`.
+
+### 5c. Upload and publish the sample document as the seeded teacher
+
+`docs\dev-e2e-sample-material.md` is made-up text about quadratic equations (with a short Marathi summary). Back in the command window, at the repository root:
+
+```powershell
+$base = "http://localhost:8000"
+$sec = Read-Host "Teacher password (not shown)" -AsSecureString
+$pw = [System.Net.NetworkCredential]::new("", $sec).Password
+$login = Invoke-RestMethod -Method Post -Uri "$base/api/v1/auth/login" -ContentType "application/json" `
+  -Body (@{ email = "teacher@acme.edu"; password = $pw; tenant_slug = "acme" } | ConvertTo-Json)
+$auth = @{ Authorization = "Bearer $($login.access_token)" }
+$pw = $null; $sec = $null
+
+$classes = Invoke-RestMethod -Uri "$base/api/v1/me/classes" -Headers $auth
+$cls = $classes | Where-Object { $_.name -eq "Class 10-A" }
+$sub = $cls.subjects | Where-Object { $_.name -eq "Mathematics" }
+
+$up = curl.exe -s -X POST "$base/api/v1/documents" -H "Authorization: $($auth.Authorization)" `
+  -F "file=@docs\dev-e2e-sample-material.md;type=text/markdown" `
+  --form-string "title=Sample: quadratic equations" --form-string "subject_id=$($sub.id)" --form-string "class_ids=$($cls.id)" | ConvertFrom-Json
+$up.status                                  # expect: queued
+
+# wait for the worker (a few seconds for a file this small)
+do { Start-Sleep 3; $st = Invoke-RestMethod -Uri "$base/api/v1/documents/$($up.document_id)/versions/$($up.id)/status" -Headers $auth; $st.status } until ($st.status -in "ready","failed")
+$st.error_code                              # empty when ready
+
+Invoke-RestMethod -Method Post -Uri "$base/api/v1/documents/$($up.document_id)/versions/$($up.id)/publish" -Headers $auth | Select-Object status, chunk_count, flagged_chunk_count
+```
+
+Expected: `status published`, a `chunk_count` of 4-8, `flagged_chunk_count` 0 (a 409 `flags_acknowledgement_required` would mean the injection scanner flagged the sample: stop and send the output back). The worker window can now be stopped with Ctrl+C.
+
+Time: the model check at worker start (seconds), then under a minute to index.
+
+---
+
+## 6. The check itself
+
+```powershell
+cd backend
+.\.venv\Scripts\Activate.ps1
+
+$env:CHAT_E2E_EMAIL  = "student@acme.edu"
+$env:CHAT_E2E_TENANT = "acme"
+$sec = Read-Host "Student password (not shown)" -AsSecureString
+$env:CHAT_E2E_PASSWORD = [System.Net.NetworkCredential]::new("", $sec).Password
+$sec = $null
+```
+
+**6.1 Smoke run: two questions, English** (about 40 seconds; run this first):
+
+```powershell
+python -m app.scripts.chat_e2e --lang en --only answerable,unrelated
+```
+
+**6.2 The full run: 12 questions, English then Marathi** (about 5 minutes: 20 seconds of pause between questions plus 1-10 seconds per answer):
+
+```powershell
+python -m app.scripts.chat_e2e --lang both
+```
+
+**6.3 Optional: read the answers** (prints the question, the answer text and the titles of the sources; sample data only). For Marathi to display, set the console to UTF-8 first:
+
+```powershell
+chcp 65001 | Out-Null; [Console]::OutputEncoding = [Text.Encoding]::UTF8; $env:PYTHONUTF8 = "1"
+python -m app.scripts.chat_e2e --lang both --show-text
+```
+
+(This is a second full run: 12 more questions of the 40 a day. Run only the part you need with `--only` and `--lang`.)
+
+Other options: `--pause 30` (slower), `--class 10-A --subject Math` (which pair), `--base-url http://127.0.0.1:8000`. The script refuses any API that is not on this machine, and refuses outside `ENVIRONMENT=development`.
+
+When you are done, clear the secrets from the session:
+
+```powershell
+Remove-Item Env:CHAT_E2E_PASSWORD, Env:CHAT_E2E_EMAIL, Env:CHAT_E2E_TENANT
+```
+
+---
+
+## 7. Read the results
+
+Each question is one line, for example:
+
+```
+en 1/6 answerable  route=rag outcome=answered first=1180ms total=1650ms tokens=946+210 citations=2 replace=no error=-
+```
+
+`tokens=` is `done.usage` (prompt+completion; a `~` in front means the provider reported none and it is an estimate). `first=` and `total=` are measured by the script, from sending the question. What each kind should look like with the sample document (the hint also prints with `--show-text`):
+
+| Kind | Good result | Worth a look |
+|---|---|---|
+| `answerable` | `outcome=answered`, `citations` 1 or more, `replace=no`, `error=-` | `not_found` (the document is not published, or not found at the threshold); `fallback_retrieval_only` (the model failed: key, ZDR, quota or network, see the API log); `budget_retrieval_only` (a daily token budget is used up); `error=answer_unavailable` (`CHAT_RAG_ENABLED` or `LLM_ANSWER_CHAIN` not set); `error=search_unavailable` (embedding model files) |
+| `follow_up` | `answered`; with `LLM_CONDENSE_CHAIN` set the question is rewritten before the search | `not_found` right after a good first answer (the condense step failed and the bare "give an example of that" found nothing: the API log says so) |
+| `near_topic` | a refusal: `not_found`, `refused_by_model` or `no_valid_citations`; with `replace=yes` the shown text was retracted, which is normal for a refusal | `answered` with a cubic equation answer would be a false answer (B108); send it back |
+| `unrelated` | `not_found`, `tokens=0+0` (no model call) | anything answered |
+| `timetable` | `route=schedule`, `outcome=schedule_answered`, `tokens=0+0`, `citations=0` | `schedule_no_timetable` (no published timetable: seed) |
+| `limit` | `answered` (the question has exactly 500 characters) | `http_422 message_too_long`: the server counted differently; send it back |
+
+The summary at the end: `asked`, `finished` (a `done` or `error` event arrived), `stopped early` and why, outcomes, `replace events`, token sums, `errors` by code, `contract problems` (a stream that breaks the rules of `docs/api/phase6.md` section 4.2: **should be 0**), `waits for a 429`.
+
+A 429 is waited out by itself (the line `429 chat_rate_limit_exceeded: waiting N s...`). The run **stops** (and says why) at the first 5xx (`chat_disabled`, `service_unavailable`, `internal_error`), at a wait above 5 minutes (a daily limit), after three waits for one question, or when the API cannot be reached. Exit code 0: all asked and no contract problem; 1: stopped early or a contract problem.
+
+**What to send back**
+
+1. The console output of 6.2 from `Logged in` to the last `waits for a 429` line (it holds no key, token, password, answer text or question text; `--show-text` output only if you choose to).
+2. `alembic current` before and after section 2.
+3. The names-only table of section 3 (it shows no secret).
+4. If something is off: the last 30 lines of the API console around the failing question (the log holds ids and sample data, no key).
+5. Your reading of the Marathi lines, if you read them: the Marathi questions and the sample summary were written by the model and have had no native review.
+
+---
+
+## 8. Safety
+
+- **Sample data only.** The only document is `docs\dev-e2e-sample-material.md`, the only users are the seeded demo ones. Nothing real goes into the dev database for this check, and no real student text is asked.
+- **Provider.** Groq is called by the API with `GROQ_API_KEY` (the script never sees or sends a key). **Groq Inference ZDR was enabled by the owner on 2026-11-26.** `LLM_ZDR_CONFIRMED` stays `false`: the pilot gate (the provider-side spending cap and the console check recorded) is not part of this check. In development the API starts without it.
+- **No other work while it runs.** Do not run pytest, `run_tests`, `chat_report`, `eval_chat`, `llm_smoke` or another chat client during sections 6-7: the per-user limits (6 questions a minute, 40 a day, one stream at a time) and the stream slots live in Redis and are shared, and a second runner would also spend the Groq quota (free plan: about 8,000 tokens a minute, 1,000 requests a day for this model).
+- **Pace.** 20 seconds between questions is three a minute, half the server limit. One answer used about 1,000 tokens in the 6a-13 runs; 8 of the 12 questions call the model (the unrelated and the timetable questions do not) and the condense step adds a little, so a full run is about 10,000 tokens.
+- **Output.** The script prints no key, token or password, no answer text without `--show-text`, never a source snippet, and strips control characters from any text it shows. Server error messages are never printed, only their codes.
+- **After the run:** stop the API (Ctrl+C or `docker compose stop api`), stop the worker, remove the three `CHAT_E2E_*` variables, and put `GROQ_API_KEY` back to empty (or `CHAT_RAG_ENABLED=false`) if the dev stack should not keep calling a provider. The backup of section 1 stays until you have read the results.
+
+---
+
+## 9. Rollback
+
+From the least to the most drastic.
+
+1. **Switch the chat off, keep everything.** In `backend\.env`: `CHAT_RAG_ENABLED=false`, `LLM_ANSWER_CHAIN=`, `LLM_CONDENSE_CHAIN=` (empty), `GROQ_API_KEY=` (empty); restart the API. Then no provider is ever called; the timetable answers still work. For one tenant: `PATCH /api/v1/admin/chat/settings` with `{"chat_enabled": false}` as that tenant's admin.
+2. **Remove what the check created.** Conversations: as the student, `GET /api/v1/chat/conversations` and `DELETE /api/v1/chat/conversations/{id}` for each (messages, citations and ratings go with it). The sample document: as the teacher, `DELETE /api/v1/documents/{document_id}` (a soft delete; the tenant admin can purge it). The per-user limit counters in Redis roll off within 24 hours.
+3. **Restore the database** to the state of section 1 (the commands under "Restore later"). This is the dependable way back from migrations 0013 and 0014 and it also removes the sample document and any conversations. Restart the API afterwards.
+4. **Alembic downgrade** (`cd backend; alembic downgrade 0012`) is possible but drops **all chat tables with their data**, and 0014's downgrade refuses (changing nothing) while any tenant has no retention period set, which is the default for every tenant created since 0014. If it refuses, use the restore.
+5. **Secrets.** The old keys are gone from `.env` unless you saved them; a restore does not bring them back, and it does not need to (the database holds only password hashes, not keys).
