@@ -218,6 +218,8 @@ def _engine(url: str, pool_size: int) -> AsyncEngine:
         # Session-mode or direct connections only: the sweeper's advisory lock is session-level
         connect_args={"statement_cache_size": 0, "command_timeout": 30},
         query_cache_size=0,
+        # The worker inserts document chunks (tenant text): an error text never lists the statement's parameters
+        hide_parameters=True,
     )
 
 

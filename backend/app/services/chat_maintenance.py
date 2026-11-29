@@ -178,6 +178,7 @@ def create_maintenance_engine(url: str) -> AsyncEngine:
     return create_async_engine(
         url, pool_size=2, max_overflow=1, pool_pre_ping=True,
         connect_args={"statement_cache_size": 0, "command_timeout": 60}, query_cache_size=0,
+        hide_parameters=True,  # an error text never lists the statement's parameters (6a-13d)
     )
 
 

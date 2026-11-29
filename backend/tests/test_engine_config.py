@@ -66,3 +66,77 @@ async def test_the_probe_can_tell_the_difference() -> None:
         assert await _stmt_cache_size(plain) > 0
     finally:
         await plain.dispose()
+
+
+# -- Step 6a-13d: every engine under app/ hides SQL parameters (the worker inserts chunk text) ------------------
+
+
+def _parameter_hiding_engines() -> list[tuple[str, AsyncEngine]]:
+    """One engine of each kind that is built by a function (not at import): worker claim, worker tenant, maintenance."""
+    from app.core.config import settings
+    from app.services.chat_maintenance import create_maintenance_engine
+    from app.workers.db import WorkerDatabases
+
+    url = settings.MIGRATION_DATABASE_URL
+    databases = WorkerDatabases.from_urls(tenant_url=url, worker_url=url)
+    return [
+        ("worker_claim", databases.worker_engine),
+        ("worker_tenant", databases.tenant_engine),
+        ("maintenance", create_maintenance_engine(url)),
+    ]
+
+
+@pytest.mark.parametrize("kind", ["worker_claim", "worker_tenant", "maintenance"])
+async def test_worker_and_maintenance_engines_never_put_sql_parameters_into_an_error(kind: str) -> None:
+    """The worker inserts document chunks (tenant text) and the maintenance engine runs the chat clean-up: an error
+    there is logged with its traceback too, so these engines hide the parameters like the API engines."""
+    import traceback
+    import uuid
+
+    from sqlalchemy import text
+    from sqlalchemy.exc import DBAPIError
+
+    engines = dict(_parameter_hiding_engines())
+    canary = f"CANARYWORKER{uuid.uuid4().hex[:12]}"
+    try:
+        eng = engines[kind]
+        assert eng.sync_engine.hide_parameters is True
+        async with eng.connect() as conn:
+            with pytest.raises(DBAPIError) as caught:
+                await conn.execute(text("SELECT CAST(:v AS text), 1 / 0"), {"v": canary})
+        assert canary not in str(caught.value)
+        assert canary not in "".join(traceback.format_exception(caught.value))
+        assert "SQL parameters hidden" in str(caught.value)
+    finally:
+        for eng in engines.values():
+            await eng.dispose()
+
+
+async def test_every_engine_built_under_app_hides_sql_parameters() -> None:
+    """Source guard: any call of create_async_engine or create_engine under app/ must say hide_parameters=True, so a
+    new engine (a script, a worker, a reporting tool) cannot be added without it."""
+    import ast
+    from pathlib import Path
+
+    app_dir = Path(__file__).resolve().parent.parent / "app"
+    builders = {"create_async_engine", "create_engine"}
+    seen = 0
+    missing: list[str] = []
+    for path in sorted(app_dir.rglob("*.py")):
+        tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+        for node in ast.walk(tree):
+            if not isinstance(node, ast.Call):
+                continue
+            func = node.func
+            name = func.id if isinstance(func, ast.Name) else func.attr if isinstance(func, ast.Attribute) else ""
+            if name not in builders:
+                continue
+            seen += 1
+            ok = any(
+                kw.arg == "hide_parameters" and isinstance(kw.value, ast.Constant) and kw.value.value is True
+                for kw in node.keywords
+            )
+            if not ok:
+                missing.append(f"{path.relative_to(app_dir)}:{node.lineno}")
+    assert seen >= 5, f"the guard must really see the engines (it found {seen})"
+    assert not missing, f"engines without hide_parameters=True: {missing}"

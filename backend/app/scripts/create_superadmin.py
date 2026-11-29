@@ -58,6 +58,7 @@ async def create_or_update_superadmin(
     engine = create_async_engine(
         settings.MIGRATION_DATABASE_URL,
         connect_args={"statement_cache_size": 0},
+        hide_parameters=True,  # no parameter (a password hash, an e-mail) in an error text
     )
     Session = async_sessionmaker(engine, expire_on_commit=False)
 
