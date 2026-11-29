@@ -41,6 +41,9 @@ def _make_engine(url: str, pool_size: int = 5) -> AsyncEngine:
         },
         # Keep SQLAlchemy's own query cache small to avoid stale plans.
         query_cache_size=0,
+        # A database error's text never lists the statement's parameters: an error that escapes a route is logged
+        # with its traceback, and parameters are user text (a feedback comment, a question). Step 6a-13c.
+        hide_parameters=True,
     )
 
 
