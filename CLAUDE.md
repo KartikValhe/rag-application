@@ -54,6 +54,7 @@ npm run e2e            # Playwright; needs backend + frontend running with seede
 - Every report quotes the exact pytest summary line (the runner prints it as its last line).
 - Never more than one pytest process at a time (the runner's lock file enforces it for run_tests, not for plain `pytest`).
 - `real_model` tests (need `RUN_REAL_MODEL=1` and model files) and Linux-only tests (`linux` marker) are skipped locally on Windows. Linux-only tests run in CI.
+- Tests are hermetic for chat and LLM settings: `tests/conftest.py` (via `tests/fixtures/hermetic_env.py`) makes `CHAT_RAG_ENABLED`, both LLM chains, both reasoning-effort settings, the three provider keys, `LLM_ZDR_CONFIRMED`, `LLM_ALLOW_TRAINING_PROVIDERS` and `CHAT_MAINT_DATABASE_URL` neutral in every test process, whatever `backend/.env` or the shell holds. A test that needs a value sets it itself. Database, Redis, embedding and retrieval settings still come from the environment; the dev scripts (not tests) read `.env` normally.
 - Tests are never deleted, skipped or weakened to save time. Test-fixture engines use asyncpg's default statement cache for speed; engines under `app/` keep `statement_cache_size=0` for the pooler (`tests/test_engine_config.py` guards it).
 
 ## Architecture

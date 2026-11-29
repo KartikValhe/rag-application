@@ -22,6 +22,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_asyn
 # Set test env vars before importing app modules. The four DB URLs are always rewritten to the
 # dedicated `<name>_test` database, and a hard guard aborts the session for anything non-local.
 from app.core.test_db_guard import TestDatabaseGuardError, apply_test_database_env  # noqa: E402
+from tests.fixtures.hermetic_env import apply_hermetic_env  # noqa: E402
 
 os.environ.setdefault("REDIS_URL", "redis://localhost:6379/1")  # DB 1 for tests
 os.environ.setdefault("SECRET_KEY", "a" * 64)
@@ -31,6 +32,11 @@ try:
     apply_test_database_env(os.environ)  # type: ignore[arg-type]
 except TestDatabaseGuardError as _guard_exc:
     pytest.exit(str(_guard_exc), returncode=2)
+else:
+    # Tests are hermetic for chat and LLM settings (step 6a-15b): whatever backend/.env or the shell holds for
+    # these names, the settings a test sees are neutral. It runs after the database guard above (which fills an
+    # empty CHAT_MAINT_DATABASE_URL) and before any other app import builds the first Settings object.
+    apply_hermetic_env(os.environ)  # type: ignore[arg-type]
 
 from app.core.security import create_platform_access_token, hash_password
 from app.db.engine import SessionLocal

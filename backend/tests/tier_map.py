@@ -117,6 +117,7 @@ TEST_FILE_TIERS: dict[str, tuple[str, ...]] = {
     "test_chat_message_api.py": ("db", "security"),  # 6a-9b: message route check order, T1/T3, idempotency, limits, cancel, roles, logs
     "test_chat_schedule.py": ("db",),  # 6a-9b: schedule path end to end per role, templates en/mr, zero model and retrieval calls
     "test_chat_rag.py": ("db", "security"),  # 6a-10c: the wired RAG turn end to end (not found, filter, citations, budget, fallback, T3, recordings, cancel, pool, logs)
+    "test_hermetic_env.py": ("fast", "security"),  # 6a-15b: chat and LLM settings are neutral in every test process, whatever .env holds
     "test_rag_answer_settings.py": ("fast",),  # 6a-10c: tuning settings and their .env.example lines, the RAG flag, named constants
     "test_chat_condense_pure.py": ("fast",),  # 6a-11: follow-up detection, the condense request (masked, no tools), untrusted output cleaning
     "test_chat_condense.py": ("db", "security"),  # 6a-11: condense in the turn: retrieval only, budget, usage rows, every failure falls back

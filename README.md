@@ -356,6 +356,8 @@ python -m app.scripts.run_tests full tests/test_isolation.py -k worker   # any p
 
 Markers: `fast`, `db` (Postgres and/or Redis), `subprocess`, `security`, `slow` (a file of 30 s or more), `linux` (tests skipped off Linux; they run in CI). Timings are from a Windows developer machine with docker on localhost. `real_model` tests need the real model files and `RUN_REAL_MODEL=1`; they are skipped by default.
 
+**Tests are hermetic for chat and LLM settings.** Your `backend/.env` may switch chat on, hold a real provider key, name the model chains and set the reasoning effort; a test run never sees any of it. `tests/conftest.py` (through `tests/fixtures/hermetic_env.py`) sets `CHAT_RAG_ENABLED`, `LLM_ANSWER_CHAIN`, `LLM_CONDENSE_CHAIN`, both `*_REASONING_EFFORT` settings, `GROQ_API_KEY`, `OPENROUTER_API_KEY`, `GEMINI_API_KEY`, `LLM_ZDR_CONFIRMED`, `LLM_ALLOW_TRAINING_PROVIDERS` and `CHAT_MAINT_DATABASE_URL` to neutral values before the settings are first built. A test that needs a value sets it itself. Database, Redis, embedding model, retrieval and secret settings still come from the environment, and the dev scripts (`llm_smoke`, `eval_chat`, `chat_e2e`, `chat_report`, `llm_run`) are not tests and read `.env` normally.
+
 Plain `pytest` still works and runs everything (this is what CI does). Run a single file with `pytest tests/test_x.py`.
 
 Run frontend verification:
