@@ -305,6 +305,7 @@ async def run_eval(
         for problem in problems:
             say(f"eval_chat refuses: {problem}", error=True)
         return 2
+    say(run.effort_line(settings))
 
     results, report_file = _files(args)
     done = run.answered_ids(results, args.model, args.lang) if args.resume else set()

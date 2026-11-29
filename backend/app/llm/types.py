@@ -22,6 +22,8 @@ if TYPE_CHECKING:
 
 Role = Literal["user", "assistant"]
 FinishReason = Literal["stop", "length"]
+# Step 6a-15: the reasoning effort a request may carry (the values Groq's gpt-oss models accept). None: not sent.
+ReasoningEffort = Literal["low", "medium", "high"]
 
 DEFAULT_TEMPERATURE: Final = 0.2
 MAX_TEMPERATURE: Final = 2.0
@@ -89,6 +91,9 @@ class LLMRequest:
     timeouts: LLMTimeouts
     request_id: str
     temperature: float = DEFAULT_TEMPERATURE
+    # Set by the chain alone, per purpose and per model (app/llm/policy.effort_for); the chain replaces whatever a
+    # caller put here. Only the Groq adapter puts it into a request body.
+    reasoning_effort: ReasoningEffort | None = None
 
     def __post_init__(self) -> None:
         if not isinstance(self.model_key, str) or not self.model_key:
@@ -112,6 +117,10 @@ class LLMRequest:
             or not 0.0 <= self.temperature <= MAX_TEMPERATURE
         ):
             raise ValueError(f"temperature must be between 0 and {MAX_TEMPERATURE}")
+        if self.reasoning_effort is not None and (
+            not isinstance(self.reasoning_effort, str) or self.reasoning_effort not in get_args(ReasoningEffort)
+        ):
+            raise ValueError("reasoning_effort must be None, 'low', 'medium' or 'high'")
 
 
 @dataclass(frozen=True, slots=True)

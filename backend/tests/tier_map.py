@@ -90,6 +90,9 @@ TEST_FILE_TIERS: dict[str, tuple[str, ...]] = {
     "test_eval_chat_data.py": ("fast",),  # 6a-13a: shape of the SAMPLE hard-case set (en/mr, B108 cases, injection, 【S1】)
     "test_llm_tpm.py": ("db",),  # 6a-10b: the token-weighted TPM window on the test Redis: one atomic script, settle, expiry, oversize, forced overlap
     "test_llm_chain_tpm.py": ("db",),  # 6a-10b: the TPM window in the chain: weight, correction, refund, own limit per model, skip not wait, Redis down
+    "test_llm_reasoning_effort.py": ("fast", "security"),  # 6a-15: effort settings, models.json capability, start-up policy, adapters (only Groq sends it), reasoning dropped, script lines
+    "test_llm_chain_reasoning_effort.py": ("db", "security"),  # 6a-15: the chain picks the effort by purpose, no leak between purposes, no capability no parameter, log field, window unchanged
+    "test_chat_reasoning_effort.py": ("db", "security"),  # 6a-15: the wired turn on the real recordings and a canary stream: body field, budget, reasoning in no event, row, log or audit
     "test_chat_router.py": ("fast",),  # 6a-7: pure rule router (intents en/mr, look-alikes, names only from the caller's scope, total on any string, no I/O imports)
     "test_chat_language.py": ("fast",),  # 6a-7: Devanagari share, mr/hi function words, tie gives the tenant default, pure
     "test_tenant_settings.py": ("db",),  # 6a-5: one tenant_settings row per tenant, written on tenant creation

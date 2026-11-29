@@ -33,6 +33,7 @@ from pydantic import (
 
 from app.llm.errors import ModelRegistryError
 from app.llm.providers import ALLOWED_PROVIDERS, is_allowed_provider
+from app.llm.types import ReasoningEffort
 
 DEFAULT_MODELS_PATH: Final = Path(__file__).with_name("models.json")
 
@@ -55,6 +56,9 @@ class _Entry(BaseModel):
     tpm: Limit | None = None
     tpd: Limit | None = None
     pinned_on: Annotated[StrictStr, Field(pattern=r"^\d{4}-\d{2}-\d{2}$")]
+    # Step 6a-15: the capability. Absent: the model takes no reasoning-effort parameter and is never sent one. Present:
+    # the values it accepts (a non-empty list, no repeats). Set only for the Groq gpt-oss models.
+    reasoning_effort: Annotated[list[ReasoningEffort], Field(min_length=1)] | None = None
 
     @field_validator("provider")
     @classmethod
@@ -68,6 +72,13 @@ class _Entry(BaseModel):
     def _purposes_unique(cls, value: list[Purpose]) -> list[Purpose]:
         if len(set(value)) != len(value):
             raise ValueError("purposes must not repeat")
+        return value
+
+    @field_validator("reasoning_effort")
+    @classmethod
+    def _efforts_unique(cls, value: list[ReasoningEffort] | None) -> list[ReasoningEffort] | None:
+        if value is not None and len(set(value)) != len(value):
+            raise ValueError("reasoning_effort must not repeat a value")
         return value
 
     @field_validator("pinned_on")
@@ -104,6 +115,7 @@ class RegisteredModel:
     pinned_on: str
     tpm: int | None = None  # enforced by the chain's token window (step 6a-10b); None: no weighted check
     tpd: int | None = None  # data only, not enforced
+    reasoning_efforts: tuple[str, ...] = ()  # step 6a-15: the efforts the model accepts; empty: it takes none
 
     @property
     def key(self) -> str:
@@ -149,6 +161,7 @@ def parse_registry(data: object) -> ModelRegistry:
             pinned_on=entry.pinned_on,
             tpm=entry.tpm,
             tpd=entry.tpd,
+            reasoning_efforts=tuple(entry.reasoning_effort or ()),
         )
         if model.key in seen:
             problems.append(f"models.json models.{index}: duplicate model key {model.key}")

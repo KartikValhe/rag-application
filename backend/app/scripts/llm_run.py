@@ -5,6 +5,8 @@ What the two real-model commands share (step 6a-13a): app/scripts/llm_smoke.py (
 app/scripts/eval_chat.py (the hard-case harness of 6a-13). Neither the tests nor an agent run them against a real
 provider; the owner does, by hand.
 
+  effort_line /        step 6a-15: the reasoning-effort settings in force, printed at the start of a run (names and enum
+  probe_effort         values only), and the condense probe's use of the condense setting (see probe_effort).
   preflight            the refusals, checked before anything is created or sent: ENVIRONMENT must be development;
                        the output folder must be outside the repo (links and `..` resolved); the recording variable
                        must not be set already; the model must pass the start-up policy for "answer"; for the real
@@ -36,8 +38,8 @@ import statistics
 import sys
 import tempfile
 import uuid
-from collections.abc import AsyncIterator, Awaitable, Callable, Sequence
-from contextlib import suppress
+from collections.abc import AsyncIterator, Awaitable, Callable, Iterator, Sequence
+from contextlib import contextmanager, suppress
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Final, Protocol
@@ -47,7 +49,7 @@ from app.llm.breaker import Cooldowns
 from app.llm.chain import LLMChainExhausted, LLMStreamInterrupted, TenantLLMContext
 from app.llm.errors import LLMRateLimited
 from app.llm.models import Purpose, load_registry
-from app.llm.policy import key_problems
+from app.llm.policy import EFFORT_SETTINGS, configured_effort, key_problems
 from app.llm.providers import split_model_key
 from app.llm.types import (
     DoneEvent,
@@ -212,6 +214,34 @@ def p50(values: Sequence[Any]) -> float | None:
 
 def fmt(value: float | None, unit: str = "", digits: int = 2) -> str:
     return "n/a" if value is None else f"{value:.{digits}f}{unit}"
+
+
+# ── the reasoning effort in force (step 6a-15) ───────────────────────────────────────────────────────
+
+
+def effort_line(s: Settings, *, condense_probe: bool = False) -> str:
+    """One line for the start of a run: the two effort settings by name, each as its enum value or `none`. Nothing
+    else goes in (no text, no request, no key), so the owner's before and after runs can be compared."""
+    shown = {purpose: configured_effort(s, purpose) or "none" for purpose in EFFORT_SETTINGS}
+    line = f"Reasoning effort in force: {EFFORT_SETTINGS['answer']}={shown['answer']}, {EFFORT_SETTINGS['condense']}={shown['condense']}"
+    if condense_probe:
+        return f"{line}; this condense probe sends {EFFORT_SETTINGS['condense']}"
+    return f"{line}; this run sends {EFFORT_SETTINGS['answer']}"
+
+
+@contextmanager
+def probe_effort(s: Settings, *, condense: bool) -> Iterator[None]:
+    """The condense probe goes through the one-model ANSWER chain (6a-13b, decision 2), and the chain picks the effort
+    by the purpose of the call. So that the probe measures what condense will really send, the condense setting is
+    put into the answer setting for the run and the original is put back afterwards, the way the scripts already treat
+    LLM_ANSWER_CHAIN. Outside condense mode nothing changes."""
+    previous = s.LLM_ANSWER_REASONING_EFFORT
+    if condense:
+        s.LLM_ANSWER_REASONING_EFFORT = s.LLM_CONDENSE_REASONING_EFFORT
+    try:
+        yield
+    finally:
+        s.LLM_ANSWER_REASONING_EFFORT = previous
 
 
 # ── refusals ─────────────────────────────────────────────────────────────────────────────────────────

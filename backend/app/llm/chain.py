@@ -10,7 +10,12 @@ the cooldowns, the breaker and the provider RPM/RPD limits, retries and falls ba
 adapter (tests/test_llm_chain_imports.py scans for it).
 
 Rules (plan 7.4):
-  * `req.model_key` is replaced by each model tried; everything else of the request is sent unchanged;
+  * `req.model_key` is replaced by each model tried; everything else of the request is sent unchanged, except the
+    reasoning effort (step 6a-15): the chain sets `req.reasoning_effort` for every attempt from the setting of the
+    call's PURPOSE (`policy.effort_for`: LLM_ANSWER_REASONING_EFFORT or LLM_CONDENSE_REASONING_EFFORT, and only when
+    the model lists the value in models.json), replacing whatever the caller put there. This is the one place the
+    value is set; the `llm_attempt` line carries it as `reasoning_effort` (the enum value or "none"). The token
+    window and the budget do not look at it;
   * the tenant narrows both chains (step 6a-11): a key of a provider not in `tenant_ctx.allowed_providers` is skipped
     with `tenant_not_allowed` BEFORE every other check and its client is never called; when nothing is left the answer
     chain raises LLMChainExhausted(not_configured=True) and the condense chain yields nothing (`configured` False);
@@ -87,7 +92,7 @@ from app.llm.gemini import GeminiClient
 from app.llm.groq import GroqClient
 from app.llm.models import ModelRegistry, Purpose, RegisteredModel, load_registry
 from app.llm.openrouter import OpenRouterClient
-from app.llm.policy import chain_keys, key_problems
+from app.llm.policy import chain_keys, effort_for, key_problems
 from app.llm.providers import split_model_key
 from app.llm.tpm import TpmReservation, TpmWindow
 from app.llm.types import LLMEvent, LLMRequest, LLMTimeouts, TokenEvent, UsageEvent
@@ -378,14 +383,19 @@ class LLMChain:
         attempt: int,
         retry_after_s: int | None = None,
         latency_ms: int | None = None,
+        effort: str | None = None,
     ) -> None:
         report.attempts.append(
             Attempt(model_key=key, result=result, retry_after_s=retry_after_s, number=attempt + 1, latency_ms=latency_ms)
         )
+        shown = effort if effort is not None else "none"  # the enum value only, never text
         if retry_after_s is None:
-            log.info("llm_attempt", model_key=key, attempt=attempt, result=result)
+            log.info("llm_attempt", model_key=key, attempt=attempt, result=result, reasoning_effort=shown)
         else:
-            log.info("llm_attempt", model_key=key, attempt=attempt, result=result, retry_after_s=retry_after_s)
+            log.info(
+                "llm_attempt", model_key=key, attempt=attempt, result=result, retry_after_s=retry_after_s,
+                reasoning_effort=shown,
+            )
 
     def _retry_delay(self, error: LLMError, attempt: int) -> float | None:
         if attempt > 0:
@@ -409,12 +419,13 @@ class LLMChain:
         report: ChainStream,
         log: structlog.stdlib.BoundLogger,
     ) -> AsyncGenerator[LLMEvent, None]:
+        effort = effort_for(self._current_settings(), model, report.purpose)  # None: the parameter is not sent
         if await self._cooldowns.remaining_ms(key) > 0:
-            self._record(report, log, key, "cooldown", attempt)
+            self._record(report, log, key, "cooldown", attempt, effort=effort)
             return
         permit = await self._breaker.admit(provider)
         if permit.state is Admission.OPEN:
-            self._record(report, log, key, "breaker_open", attempt)
+            self._record(report, log, key, "breaker_open", attempt, effort=effort)
             return
         reported = False  # whether the probe (if this is one) has been reported or handed back
         window: TpmReservation | None = None  # the token window's reservation, settled exactly once in the finally
@@ -425,7 +436,7 @@ class LLMChain:
                 outcome = await self._tpm.reserve(key, model.tpm, reservation_amount(req))
                 if not isinstance(outcome, TpmReservation):
                     full = outcome.reason == "full"
-                    self._record(report, log, key, "tpm_limit" if full else "tpm_oversize", attempt, outcome.retry_after_seconds)
+                    self._record(report, log, key, "tpm_limit" if full else "tpm_oversize", attempt, outcome.retry_after_seconds, effort=effort)
                     return
                 window = outcome
             try:
@@ -436,14 +447,14 @@ class LLMChain:
                     ]
                 )
             except SlotRejected as rejected:
-                self._record(report, log, key, "rpm_limit" if rejected.index == 0 else "rpd_limit", attempt)
+                self._record(report, log, key, "rpm_limit" if rejected.index == 0 else "rpd_limit", attempt, effort=effort)
                 return
             left = deadline - self._clock()
             if left <= 0:
-                self._record(report, log, key, "deadline", attempt)
+                self._record(report, log, key, "deadline", attempt, effort=effort)
                 return
             timeouts = _cut(req.timeouts, left)
-            sent = dataclasses.replace(req, model_key=key, timeouts=timeouts)
+            sent = dataclasses.replace(req, model_key=key, timeouts=timeouts, reasoning_effort=effort)
             tokens = 0
             called_at = self._clock()
 
@@ -468,21 +479,21 @@ class LLMChain:
             except LLMError as error:
                 reported = await self._after_error(error, key, provider, permit, reported, log) or reported
                 if tokens > 0:
-                    self._record(report, log, key, "interrupted", attempt, latency_ms=call_ms())
+                    self._record(report, log, key, "interrupted", attempt, latency_ms=call_ms(), effort=effort)
                     raise LLMStreamInterrupted(error, key) from None
-                self._record(report, log, key, _result_code(error), attempt, latency_ms=call_ms())
+                self._record(report, log, key, _result_code(error), attempt, latency_ms=call_ms(), effort=effort)
                 if not error.falls_back:
                     raise
                 step.retry_delay = self._retry_delay(error, attempt)
                 return
             except Exception:
-                self._record(report, log, key, "error", attempt, latency_ms=call_ms())
+                self._record(report, log, key, "error", attempt, latency_ms=call_ms(), effort=effort)
                 raise
             if permit.state is Admission.PROBE and not reported:  # an answer with no text: still an answer
                 await self._breaker.record_success(provider, permit)
                 reported = True
             report.model_key = key
-            self._record(report, log, key, "ok", attempt, latency_ms=call_ms())
+            self._record(report, log, key, "ok", attempt, latency_ms=call_ms(), effort=effort)
             step.done = True
         finally:
             if window is not None:

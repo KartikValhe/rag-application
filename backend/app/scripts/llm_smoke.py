@@ -464,6 +464,21 @@ async def run_smoke(
     clock: Callable[[], float] = time.monotonic,
     cooldown_remaining_s: Callable[[str], Awaitable[float]] = run.default_cooldown_remaining_s,
 ) -> int:
+    # Step 6a-15: the condense probe runs through the answer chain, so it sends the CONDENSE effort setting; the line
+    # is made from the settings as they are before that swap, and the original is put back when the run ends.
+    line = run.effort_line(config.settings, condense_probe=args.condense)
+    with run.probe_effort(config.settings, condense=args.condense):
+        return await _run_smoke(args, line, chain, sleep, clock, cooldown_remaining_s)
+
+
+async def _run_smoke(
+    args: SmokeArgs,
+    effort_line: str,
+    chain: ChainLike | None,
+    sleep: Sleep,
+    clock: Callable[[], float],
+    cooldown_remaining_s: Callable[[str], Awaitable[float]],
+) -> int:
     settings = config.settings
     out = Path(args.out)
     problems = run.preflight(settings, args.model, out, real_chain=chain is None)
@@ -471,6 +486,7 @@ async def run_smoke(
         for problem in problems:
             say(f"llm_smoke refuses: {problem}", error=True)
         return 2
+    say(effort_line)
 
     results, summary_file = _files(args)
     done = run.answered_ids(results, args.model, args.lang) if args.resume else set()

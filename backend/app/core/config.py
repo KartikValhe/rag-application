@@ -216,6 +216,13 @@ class Settings(BaseSettings):
     # be a "condense" model in models.json. Empty = no condense: the caller uses the raw question (not an error).
     # Read it through `llm_condense_chain`.
     LLM_CONDENSE_CHAIN: str = ""
+    # Step 6a-15: the reasoning effort asked of a model for the answer call and for the condense call. A reasoning
+    # model's hidden thinking counts against the output cap, so "low" shrinks the thinking and not the visible answer.
+    # "" (the default) means the parameter is NOT sent and today's behaviour is unchanged; otherwise exactly low, medium
+    # or high (anything else refuses to start). Every model of that purpose's chain must list the value under
+    # `reasoning_effort` in models.json (checked at start-up by app/llm/policy.py); only the Groq adapter sends it.
+    LLM_ANSWER_REASONING_EFFORT: Literal["", "low", "medium", "high"] = ""
+    LLM_CONDENSE_REASONING_EFFORT: Literal["", "low", "medium", "high"] = ""
     # The operator checked the Groq console and zero data retention is on. Groq models outside development
     # refuse to start until this is true (owner action, step 6a-6).
     LLM_ZDR_CONFIRMED: bool = False
