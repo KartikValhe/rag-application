@@ -106,6 +106,13 @@ def test_the_request_is_our_prompt_and_one_user_message_with_masked_data() -> No
     assert req.timeouts.first_token <= CONDENSE_TIMEOUT_TOTAL_S and req.timeouts.idle <= CONDENSE_TIMEOUT_TOTAL_S
 
 
+def test_the_condense_cap_leaves_room_for_a_reasoning_model() -> None:
+    # real runs 2026-11-29 (gpt-oss-120b): a cap of 96 cut every output, 400 worked (largest completion 260), so 512
+    assert CONDENSE_MAX_OUTPUT_TOKENS == 512
+    assert CONDENSE_MAX_OUTPUT_TOKENS > 260 * 1.5
+    assert _request().max_output_tokens == 512
+
+
 def test_the_request_has_no_field_for_tools() -> None:
     req = _request()
     for name in ("tools", "functions", "tool_choice", "response_format"):

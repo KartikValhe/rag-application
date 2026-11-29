@@ -17,8 +17,9 @@ truncated, blocked_leak). One JSON line per question in `<model>_<lang>.jsonl`, 
 Condense mode (`--condense`): the follow-up cases of llm_smoke_data go out as the REAL condense request
 (app/services/chat_condense.build_request) and the output goes through the REAL cleaner (clean_output). Per case:
 reported completion tokens, finish reason, whether the output was empty or cut, the cleaned length. The question it
-answers: is CONDENSE_MAX_OUTPUT_TOKENS (96) too small for a reasoning model, whose thinking counts as completion?
-The model is registered for "answer" only, so the probe runs through the one-model answer chain.
+answers: is CONDENSE_MAX_OUTPUT_TOKENS too small for a reasoning model, whose thinking counts as completion?
+(It was at 96; the real runs of 2026-11-29 set it to 512.) The probe runs through the one-model answer chain
+(purpose "answer"), as before the 120b was registered for condense.
 Files: `<model>_<lang>_condense.jsonl` and `.md`.
 
 The answers are sample-derived and go to --out, which must be OUTSIDE the repo (default: <OS temp folder>/llm_smoke).
@@ -108,7 +109,7 @@ def parse_args(argv: Sequence[str] | None = None) -> SmokeArgs:
     parser.add_argument("--record", action="store_true", help="record two raw SSE streams into tests/fixtures/llm/")
     parser.add_argument("--condense", action="store_true", help="probe the condense call with the follow-up cases")
     parser.add_argument("--max-output-tokens", type=run.positive_int, default=None,
-                        help="default: CHAT_MAX_OUTPUT_TOKENS, or CONDENSE_MAX_OUTPUT_TOKENS (96) with --condense")
+                        help="default: CHAT_MAX_OUTPUT_TOKENS, or CONDENSE_MAX_OUTPUT_TOKENS with --condense")
     ns = parser.parse_args(argv)
     run.check_one_model(parser, ns.model)
     if ns.condense and ns.record:

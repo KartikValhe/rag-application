@@ -11,6 +11,8 @@ import re
 from datetime import date
 from pathlib import Path
 
+import pytest
+
 from app.core.config import Settings
 from app.llm.models import load_registry
 from app.llm.policy import check_llm_policy
@@ -77,3 +79,44 @@ def test_only_the_120b_model_has_a_token_limit_and_its_source_is_in_the_6a_6_rea
     rows = [line for line in section.group(0).splitlines() if "TPM 8000" in line]
     assert rows, "the 6a-6 real runs record does not say where TPM 8000 comes from"
     assert any("2026-11-26" in row and "`groq:openai/gpt-oss-120b`" in row for row in rows)
+
+
+# ── step 6a-13b: the 120b is also a condense model, on the evidence of the real runs of 2026-11-29 ──────
+
+CONDENSE_RUNS = re.compile(r"^### 6a-13b .*?(?=^### |\Z)", re.M | re.S)
+
+
+def test_the_120b_is_registered_for_answer_and_condense_and_the_20b_for_answer_only() -> None:
+    registry = load_registry()
+    big = registry.get("groq:openai/gpt-oss-120b")
+    small = registry.get("groq:openai/gpt-oss-20b")
+    assert big is not None and small is not None
+    assert big.purposes == ("answer", "condense")
+    assert small.purposes == ("answer",)  # not measured, not registered for condense
+    assert (big.trains_on_inputs, small.trains_on_inputs) == (False, False)
+
+
+def test_the_condense_registration_has_its_source_in_the_6a_13b_record() -> None:
+    text = PLAN.read_text(encoding="utf-8")
+    section = CONDENSE_RUNS.search(text[text.index("## Build record") :])
+    assert section is not None, "the build record has no 6a-13b entry"
+    rows = [line for line in section.group(0).splitlines() if "`groq:openai/gpt-oss-120b`" in line and "condense" in line]
+    assert any("real runs" in row and "2026-11-29" in row for row in rows), "no source line for the condense purpose"
+
+
+def test_the_shipped_registry_accepts_the_120b_as_a_condense_model_and_refuses_the_20b() -> None:
+    from app.llm.errors import LLMPolicyError
+
+    registry = load_registry()
+    ok = Settings(_env_file=None, ENVIRONMENT="development", LLM_CONDENSE_CHAIN="groq:openai/gpt-oss-120b")  # type: ignore[call-arg]
+    check_llm_policy(ok, registry)
+    bad = Settings(_env_file=None, ENVIRONMENT="development", LLM_CONDENSE_CHAIN="groq:openai/gpt-oss-20b")  # type: ignore[call-arg]
+    with pytest.raises(LLMPolicyError, match="LLM_CONDENSE_CHAIN"):
+        check_llm_policy(bad, registry)
+
+
+def test_the_condense_chain_is_empty_by_default_and_in_the_example_file() -> None:
+    assert Settings(_env_file=None).LLM_CONDENSE_CHAIN == ""  # type: ignore[call-arg]
+    example = Path(__file__).resolve().parents[1] / ".env.example"
+    lines = [line.strip() for line in example.read_text(encoding="utf-8").splitlines()]
+    assert [line for line in lines if line.startswith("LLM_CONDENSE_CHAIN")] == ["LLM_CONDENSE_CHAIN="]

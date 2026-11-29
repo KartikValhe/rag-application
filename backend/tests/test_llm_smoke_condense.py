@@ -4,7 +4,8 @@ Step 6a-13a: the condense probe of app/scripts/llm_smoke.py (`--condense`).
 It sends the SAMPLE follow-up cases of llm_smoke_data through the REAL condense request builder and the REAL output
 cleaner (app/services/chat_condense.py) and reports, per case, the reported completion tokens, the finish reason,
 whether the output was empty or cut, and the cleaned text length. The question it answers: is
-CONDENSE_MAX_OUTPUT_TOKENS (96) too small for a reasoning model whose thinking is counted in the completion?
+CONDENSE_MAX_OUTPUT_TOKENS too small for a reasoning model whose thinking is counted in the completion?
+(Real runs, 2026-11-29: 96 was too small, 400 worked, the constant is now 512; build record 6a-13b.)
 
 No network, no real key: a stub chain around FakeLLM.
 """
@@ -125,9 +126,9 @@ async def test_every_follow_up_goes_through_the_real_condense_request_builder(tm
         assert sent.messages == want.messages  # the masked history and question, as data, one user message
         assert sent.temperature == chat_condense.CONDENSE_TEMPERATURE
         assert sent.timeouts == want.timeouts  # the condense call's own short limits
-        assert sent.max_output_tokens == chat_condense.CONDENSE_MAX_OUTPUT_TOKENS == 96
+        assert sent.max_output_tokens == chat_condense.CONDENSE_MAX_OUTPUT_TOKENS == 512
         assert sent.model_key == MODEL
-    # 120b is registered for "answer" only, so the probe goes through the one-model answer chain
+    # the probe goes through the one-model answer chain (the 20b is registered for "answer" only)
     assert set(chain.purposes) == {"answer"} and set(chain.chain_setting) == {MODEL}
     assert settings.LLM_ANSWER_CHAIN == "" and settings.LLM_CONDENSE_CHAIN == ""
 

@@ -36,7 +36,11 @@ CONDENSE_PROMPT_VERSION: Final = "condense-v1"
 CONDENSE_MODEL_PLACEHOLDER: Final = "chain:condense"  # replaced by every model the chain tries
 FOLLOW_UP_MAX_WORDS: Final = 6  # design B4: "short (<= 6 tokens)"
 CONDENSE_MAX_CHARS: Final = 300  # the rewritten question, after cleaning (below RETRIEVAL_MAX_QUERY_CHARS)
-CONDENSE_MAX_OUTPUT_TOKENS: Final = 96  # one short line (plan cost section: ~40 output tokens)
+# The visible rewrite is one short line (about 40 tokens), but a reasoning model's thinking counts as completion. Real runs
+# on 2026-11-29 (Groq gpt-oss-120b, 8 follow-ups per language): at a cap of 96 all 16 outputs were cut (finish_reason length)
+# and empty, usable 0/16; at a cap of 400 none were cut, usable 16/16, the largest completion was 260 (en) and 208 (mr).
+# 512 leaves room above the largest seen completion. Build record 6a-13b.
+CONDENSE_MAX_OUTPUT_TOKENS: Final = 512
 CONDENSE_TIMEOUT_TOTAL_S: Final = 8.0  # the whole condense call; read at call time, so a test can shorten it
 CONDENSE_TEMPERATURE: Final = 0.0
 

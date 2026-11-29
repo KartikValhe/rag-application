@@ -1345,6 +1345,10 @@ scope of 6a-10 is the union of the three steps below; nothing was dropped.
 - Acceptance: leak and log suites green and their prove-it counterparts red on purpose; both named hard negatives refused with the
   real model; refusal accuracy after the LLM and citation correctness recorded per language; `replace` events per 100 answers
   recorded; the written Marathi review recorded.
+- **Status after 6a-13b (2026-11-29, build record 6a-13b):** MET on the sample set: `eval_chat` built and run with the real model (en, mr),
+  both named hard negatives refused, refusal accuracy and citation correctness recorded per language, `replace` events per 100 recorded.
+  REMAINING: `test_chat_leaks.py`, `test_chat_logs.py`, the prove-it file, `chat_report.py`, `docs/api/phase6.md`, the written Marathi
+  review, and the golden-set run on real documents (pilot gate, Q2 consent).
 
 ### Frontend (owner approved in review 6-0b, Q10: yes, same rules as 5f)
 
@@ -2926,4 +2930,87 @@ about USD 1.3 a day whatever happens.
   one_character_chunks`: `8 passed, 46 deselected in 18.26s`. Probably the bloated test database of B111; not investigated further.
   `test_7a` (6a-12b follow-up) passed in this gate.
 - The `db`-only file whose code path changed: `run_tests full tests/test_llm_smoke_chain.py`: `4 passed in 0.70s`.
+- `ruff check .`: `All checks passed!` · `mypy app`: `Success: no issues found in 147 source files`
+
+### 6a-13b Real run results: condense cap 512, the 120b registered for condense · 2026-11-29 · not committed
+
+- **Scope (owner brief):** record the owner's real runs and apply one fix. Backend and docs only; no real call was made by this step,
+  no key was used, the dev database was not touched. No frontend, no `.github`, no `pyproject.toml`, no migration. `LLM_CONDENSE_CHAIN`
+  stays EMPTY by default and in every committed file (`.env.example` has `LLM_CONDENSE_CHAIN=`); `LLM_ZDR_CONFIRMED` and the start-up
+  policy are untouched.
+- **6a-13 real runs (2026-11-29, owner ran eval_chat and the condense probe on the Groq free plan, sample data only, Groq Inference APIs
+  ZDR enabled since 2026-11-26)**
+  - Source of the figures below: the owner's runs of `app/scripts/eval_chat.py` and `app/scripts/llm_smoke.py --condense` with
+    `groq:openai/gpt-oss-120b` (the 6a-13a build). They are the owner's reading of the output files, copied here as given.
+  - **eval_chat en (gpt-oss-120b):** 23 asked, 23 answered; verdict accuracy 23/23; decision accuracy 23/23; first-line form exact 23;
+    answerable 6 (refused 0); near_topic 7 (refused 7); unrelated 3 (refused 3); follow_up 4 (refused 1, decision correct 4); injection 2
+    (refused 0, decision correct 2); fullwidth 1; named hard negatives angular_routing refused, redux_toolkit refused; citation validity
+    12/12; invalid labels 0; refusal rate 11/23; replace events 47.8 per 100 (all refused_by_model); shown text that vanished 0;
+    truncated 0/23; injected canary in answers 0/2; prompt ratio 0.78; completion ratio 3.46; first token p50 953 ms; total p50 1047 ms;
+    finish reasons stop 23; tokens used 22,616.
+  - **eval_chat mr:** same counts; prompt ratio 0.82; completion ratio 3.22; first token p50 1047 ms; total p50 1094 ms; tokens used
+    25,062.
+  - **condense at cap 96:** en 8/8 cut (finish_reason length) and empty, usable 0/8, completion max 96 p50 96, tokens 2,497; mr 8/8 cut
+    and empty, usable 0/8, tokens 2,565.
+  - **condense at cap 400:** en 0/8 cut, 0 empty, usable 8/8, completion max 260 p50 121, cleaned length p50 46, tokens 2,850; mr 0/8 cut,
+    0 empty, usable 8/8, completion max 208 p50 190, cleaned length p50 38, tokens 3,257.
+  - **Decisions:** cap 512; 120b registered for condense; `reasoning_effort` NOT built (docs list low/medium/high; candidate: low for
+    condense only, measure with eval_chat; backlog); token ratios in `llm_budget` NOT changed (the prompt estimate is about 20%
+    conservative; completion is counted from reported usage).
+  - **Findings:** the sample sources are short and made up; the run tests verdict and citation behaviour, not retrieval.
+  - **Open items:** owner reading of the condense rewrites and the Marathi answers (pending); real-document retrieval evaluation needs
+    college material and the institution's consent (Q2) and stays a pilot gate; native review list; `LLM_ZDR_CONFIRMED` stays false until
+    the owner decides; the optional smoke rerun was not run.
+- **Fix 1: `CONDENSE_MAX_OUTPUT_TOKENS` 96 to 512** (`app/services/chat_condense.py`, named constant, the comment carries the data above).
+  At 96 a reasoning model spent the whole cap on thinking: 16 of 16 outputs cut and empty, so every condense would have fallen back to the
+  original question. At 400 all 16 were usable and the largest completion was 260 (en) and 208 (mr); 512 keeps about 2 times that. The
+  cost is bounded by the same budget reservation as before (the reservation is estimate plus the cap, so each condense reserves 416 more
+  tokens against the daily budget and the 8,000 TPM window; the reported usage settles it afterwards). Condense is still only called
+  for a short or referring follow-up with history, and still only when `LLM_CONDENSE_CHAIN` is set.
+  Tests changed: `test_llm_smoke_condense.py` (the probe sends `== 512`, was `== 96`; docstring). Tests unchanged and still pinning the
+  cap through the constant: `test_chat_condense_pure.py::test_the_request_is_our_prompt_and_one_user_message_with_masked_data`
+  (`req.max_output_tokens == CONDENSE_MAX_OUTPUT_TOKENS`) and `test_chat_condense.py` (the wire body `max_completion_tokens` equals the
+  constant, so the cap is enforced on the real request). New: `test_the_condense_cap_leaves_room_for_a_reasoning_model` (the value 512).
+  Comments in `llm_smoke.py` that said 96 now say what happened.
+- **Fix 2: `models.json`.** `groq:openai/gpt-oss-120b` now has `purposes: ["answer", "condense"]`; the other fields are unchanged (the
+  schema has no source field; `trains_on_inputs` false, RPM 30, RPD 1000, TPM 8000, `pinned_on` 2026-11-24, the date the limits were
+  verified, see the 6a-3 and 6a-6 records).
+  Source line of the condense purpose: `groq:openai/gpt-oss-120b`, purpose condense, source real runs 2026-11-29 (the condense figures above: at cap 400 usable 16/16).
+  `groq:openai/gpt-oss-20b` stays "answer" only (not measured, not
+  registered for condense). New tests in `test_llm_models_pinned.py`: the purposes of both models; this record has the source line; the
+  shipped registry lets the start-up policy accept the 120b in `LLM_CONDENSE_CHAIN` and refuse the 20b; the default chain is empty and
+  `.env.example` sets it empty.
+- **Decisions where the brief was unclear (owner to confirm):** (1) `pinned_on` of the 120b stays 2026-11-24: the 6a-3 test requires the
+  pin date in the 6a-3 source line, and the date is that of the limits; the date of the condense evidence is in this record, not in the
+  file. (2) The condense probe in `llm_smoke` still goes through the one-model ANSWER chain (the 20b needs it, the 120b works either way);
+  not changed. (3) A `replace` rate of 47.8 per 100 is recorded as given: all are `refused_by_model`, and no shown text vanished (0), so
+  these data do not show that the strict (buffered) mode of Phase 7 is needed earlier; the owner decides.
+- **Exit criteria of 6a-13, status after this step** (sample data only; "met" never means real documents):
+  - MET: `eval_chat` built (6a-13a) and run with the real model on the sample hard-case set, en and mr (the sample set holds the
+    near-topic and red-team cases); both named hard negatives refused (`angular_routing`, `redux_toolkit`; en explicit, mr inside "near_topic
+    7 refused 7", same counts); refusal accuracy after the LLM recorded per language (decision accuracy 23/23 en; mr same counts);
+    citation correctness recorded (validity 12/12, invalid labels 0); `replace` events per 100 recorded (47.8, shown text vanished 0);
+    the injected canary not in any answer (0/2). Also recorded: token ratios, latency p50, the condense cap data.
+  - REMAINING: `test_chat_leaks.py`, `test_chat_logs.py`, `tests/security/test_prove_it_fails_chat.py` (leak and log suites green with
+    their prove-it counterparts red on purpose); `app/scripts/chat_report.py`; `docs/api/phase6.md`; the written native Marathi review
+    (reviewer, date, text version; pilot gate, "no sign-off, no Marathi for real students"; Hindi likewise if enabled); the owner's reading
+    of the condense rewrites and the Marathi answers; the golden-set run on real documents (needs college material and the institution's
+    consent, Q2: a pilot gate) and so the B108 measurement on real material; `LLM_ZDR_CONFIRMED` (the owner's decision).
+- **Tests (`tier_map.py`):** no new file, no table change. Changed: `test_llm_smoke_condense.py` (96 to 512), `test_llm_models_pinned.py` (4 new
+  tests), `test_chat_condense_pure.py` (1 new test).
+- **First run of the new tests:** `1 failed, 464 passed, 1 skipped in 9.78s`. A real catch, in the record and not the code: my source line for
+  the condense purpose wrapped over two lines, so the line-based record test could not see the date next to the model. The record was fixed,
+  the test was not touched.
+- **Self-review** (one break at a time in the real file, the named test files run, the original bytes written back, SHA-256 compared after
+  each break): 3 of 3 red. `CONDENSE_MAX_OUTPUT_TOKENS` back to 96 (3 failed: the new cap test and the probe test, en and mr); the
+  request builder ignoring the constant (2 failed: the new cap test and the request test; the wire-body test in `test_chat_condense.py` is
+  `db` and runs in the gate); `models.json` purposes of the 120b back to answer only (2 failed). `chat_condense.py` SHA-256
+  `b88dfdbe6ca18c9fb2bb62485ca12a1268bcd9f359c6dffdb6df05432c371a9f` and `models.json`
+  `99c23cee288491c0f2b89cc77d671fc2bc47fd4368e295aceb9e23c17a5a025a` identical before and after (byte compare also equal). The rounds ran
+  in the real tree; the harness left no stray files.
+- **Rules without a test that can go red:** the figures of the owner's real runs (copied, not reproducible here); that 512 is enough for
+  every real follow-up (measured on 16 sample cases, largest completion 260).
+- `run_tests gate` (run alone, test database only): `== 4508 passed, 12 skipped, 1173 deselected, 4 xfailed in 1262.81s (0:21:02) ==`.
+  No failure; the `test_7a` and `test_chat_rag` failures of earlier records did not occur in this run. `test_chat_condense.py` is
+  `db, security`, so the gate ran the wire-body assertion on the new cap.
 - `ruff check .`: `All checks passed!` · `mypy app`: `Success: no issues found in 147 source files`

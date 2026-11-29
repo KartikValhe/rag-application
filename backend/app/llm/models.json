@@ -4,7 +4,7 @@
     {
       "provider": "groq",
       "model_id": "openai/gpt-oss-120b",
-      "purposes": ["answer"],
+      "purposes": ["answer", "condense"],
       "trains_on_inputs": false,
       "rpm": 30,
       "rpd": 1000,
