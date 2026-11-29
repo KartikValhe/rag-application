@@ -100,6 +100,10 @@ TEST_FILE_TIERS: dict[str, tuple[str, ...]] = {
     "test_chat_source_scans.py": ("fast", "security"),  # 6a-9a: maintenance URL/module worker-only, retired chat_maintenance setting gone
     "test_chat_api.py": ("db",),  # 6a-9a: conversation routes (create/list/get/delete), limits, chat_disabled, no held connection
     "test_chat_route_matrix.py": ("db", "security"),  # 6a-9a: every chat route x role, generated from the route table
+    "test_chat_api_docs.py": ("fast",),  # 6a-13d: docs/api/phase6.md drift (routes both ways, codes, messages, examples, limits)
+    "test_chat_stream_contract.py": ("db", "security"),  # 6a-13d: real fake-model streams vs the event models and the document's transcripts
+    "test_chat_report_pure.py": ("fast", "security"),  # 6a-13d: chat_report safety rules without a database (dev only, read only, no text column)
+    "test_chat_report.py": ("db", "security"),  # 6a-13d: chat_report on the test database (planted text never printed, read-only connection, numbers)
     "test_chat_sse.py": ("fast",),  # 6a-9b: SSE event bytes, one-line JSON, heartbeat helper and stream deadline
     "test_chat_stream_filter.py": ("fast", "security"),  # 6a-10a: verdict gate on prefixes, label filter, 【S#】/U+2011 normalisation, caps, leak cut, real recordings
     "test_chat_prompt.py": ("fast", "security"),  # 6a-10a: rag-v1 prompt, random SOURCES boundary, neutralising, no ids, flagged marking, budget, history

@@ -3,7 +3,9 @@ app/schemas/chat.py
 ───────────────────
 Request and response models of the chat API (docs/phase6-plan.md 8.2). Step 6a-9a: the conversation routes; 6a-9b:
 the message request (the answer is an SSE stream, app/services/chat_sse.py); 6a-12a: history, feedback and the admin
-chat settings.
+chat settings; 6a-13d: the models of the six SSE event payloads and of the error bodies, which docs/api/phase6.md
+documents (the stream itself is still written by chat_sse.event from plain dicts; tests/test_chat_stream_contract.py
+checks every event of real turns against these models).
 
 Every model forbids unknown fields (extra="forbid"), so a client can never send a tenant, a user or a pair list,
 and every key is always present in a response (null when empty).
@@ -149,3 +151,84 @@ class ChatSettingsUpdateRequest(_Strict):
     retention_days: int | None = None
     allowed_llm_providers: list[str] | None = None
     daily_token_budget: int | None = None
+
+
+# ── The SSE events and the error bodies (step 6a-13d; docs/api/phase6.md) ─────────────────────────────────────────────
+# Documentation models: the route writes the events as plain dicts, and a test checks a real stream against them.
+
+
+class SseMetaEvent(_Strict):
+    """`meta`: always first. `message_id` is the assistant row (already stored as pending), `user_message_id` the
+    question. `route` is schedule, clarify or rag; `language` is en, mr, hi or unknown."""
+
+    message_id: uuid.UUID
+    user_message_id: uuid.UUID
+    route: Literal["schedule", "clarify", "rag"]
+    language: Literal["en", "mr", "hi", "unknown"]
+
+
+class SseTokenEvent(_Strict):
+    """`token`: the next piece of answer text (already filtered). Show it as plain text."""
+
+    text: str
+
+
+class SseReplaceEvent(_Strict):
+    """`replace`: what the client shows is replaced by `text` (a fixed refusal text). Never ignore it."""
+
+    text: str
+    outcome: str
+
+
+class SseCitationsEvent(_Strict):
+    """`citations`: once, before `done`, only when the answer has citations."""
+
+    items: list[CitationResponse]
+
+
+class SseUsage(_Strict):
+    prompt_tokens: int
+    completion_tokens: int
+    estimated: bool
+
+
+class SseLatency(_Strict):
+    first_token: int
+    total: int
+
+
+class SseDoneEvent(_Strict):
+    """`done`: last on success. `outcome` is one of the stored outcomes (see docs/api/phase6.md)."""
+
+    outcome: str
+    partial: Literal[False]
+    usage: SseUsage
+    latency_ms: SseLatency
+
+
+class SseErrorEvent(_Strict):
+    """`error`: last on failure. `message` is a fixed text in the question's language (en or mr)."""
+
+    code: str
+    message: str
+    partial: bool
+
+
+class ErrorDetail(_Strict):
+    """The `detail` of every chat error answer: a stable `code` and a fixed `message`."""
+
+    code: str
+    message: str
+
+
+class RateLimitErrorDetail(ErrorDetail):
+    """429 bodies: the same number as the Retry-After header."""
+
+    retry_after_seconds: int
+
+
+class DuplicateRequestErrorDetail(ErrorDetail):
+    """409 duplicate_request: the existing answer, to be reloaded instead of asked again."""
+
+    message_id: uuid.UUID
+    outcome: str
