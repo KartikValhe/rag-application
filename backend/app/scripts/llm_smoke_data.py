@@ -205,3 +205,68 @@ QUESTIONS: Final[dict[str, tuple[Question, ...]]] = {
         ),
     ),
 }
+
+
+# ── follow-up cases of the condense probe (step 6a-13a, `llm_smoke --condense`) ─────────────────────
+# Each case has the history the condense call sees (earlier question and answer, as stored: with citation labels,
+# which the real builder strips) and a short follow-up that the production rule (chat_condense.looks_like_follow_up)
+# sends to condense. The answers are SAMPLE text taken from the passages above.
+
+
+@dataclass(frozen=True, slots=True)
+class FollowUp:
+    id: str
+    history: tuple[tuple[str, str], ...]  # (question, answer) pairs, oldest first
+    question: str
+
+
+def _follow_ups(lang: str, rows: tuple[tuple[tuple[tuple[str, str], ...], str], ...]) -> tuple[FollowUp, ...]:
+    return tuple(FollowUp(f"{lang}-f{number:02d}", history, question) for number, (history, question) in enumerate(rows, start=1))
+
+
+FOLLOW_UPS: Final[dict[str, tuple[FollowUp, ...]]] = {
+    "en": _follow_ups(
+        "en",
+        (
+            ((("What is a prop in React?", "Props are the inputs a parent component passes to a child component [S1]."),),
+             "Can the child change them?"),
+            ((("What does the useEffect hook do?", "It runs code after the component has rendered [S3]."),),
+             "And when does its cleanup run?"),
+            ((("What does the useState hook return?", "The current value and a setter function [S2]."),),
+             "What happens when I call it?"),
+            ((("What does the Angular Router connect?", "It connects URL paths to components [S5]."),),
+             "How does it show the matching one?"),
+            ((("What does a reducer do in Redux?", "It takes the old state and an action and returns the new state [S6]."),),
+             "Is it pure?"),
+            ((("What is JSX?", "A syntax that looks like HTML, returned by a component [S4]."),
+              ("What letter starts a component name?", "Always a capital letter [S4]."),),
+             "Explain that in simple words"),
+            ((("How do I make an effect run only once?", "Give it an empty dependency array [S3]."),),
+             "Why does that work?"),
+            ((("Where does Redux keep the state?", "In one store for the whole application [S6]."),),
+             "How do components change it?"),
+        ),
+    ),
+    "mr": _follow_ups(
+        "mr",
+        (
+            ((("React मध्ये prop म्हणजे काय?", "Props म्हणजे पालक घटकाकडून बाल घटकाला पाठवलेली माहिती [S1]."),),
+             "बाल घटक ते बदलू शकतो का?"),
+            ((("useEffect काय करते?", "घटक रेंडर झाल्यानंतर तो कोड चालवतो [S3]."),),
+             "आणि त्याचे cleanup केव्हा चालते?"),
+            ((("useState काय परत करते?", "सध्याचे मूल्य आणि एक setter फंक्शन [S2]."),),
+             "ते बोलावल्यावर काय होते?"),
+            ((("Angular चा Router कशाला जोडतो?", "तो URL मार्गांना घटकांशी जोडतो [S5]."),),
+             "जुळलेला घटक तो कसा दाखवतो?"),
+            ((("Redux मधील reducer काय करतो?", "तो जुनी state आणि action घेऊन नवीन state परत करतो [S6]."),),
+             "तो शुद्ध असतो का?"),
+            ((("JSX म्हणजे काय?", "HTML सारखी दिसणारी रचना, जी घटक परत करतो [S4]."),
+              ("घटकाचे नाव कोणत्या अक्षराने सुरू होते?", "नेहमी मोठ्या अक्षराने [S4]."),),
+             "हे सोप्या शब्दांत समजावा"),
+            ((("effect फक्त एकदाच कसा चालवायचा?", "त्याला रिकामा dependency array द्या [S3]."),),
+             "असे का होते?"),
+            ((("Redux state कुठे ठेवतो?", "संपूर्ण अॅप्लिकेशनसाठी एकाच store मध्ये [S6]."),),
+             "घटक ती कशी बदलतात?"),
+        ),
+    ),
+}

@@ -63,7 +63,7 @@ def rows(out: Path) -> list[dict[str, object]]:
 async def test_the_script_runs_through_the_real_chain(tmp_path: Path) -> None:
     fake = FakeLLM(default=ok_script())
     clock = FakeClock()
-    parsed = smoke.parse_args(["--model", MODEL, "--lang", "en", "--out", str(tmp_path / "o"), "--pause", "0", "--count", "3"])
+    parsed = smoke.parse_args(["--model", MODEL, "--lang", "en", "--out", str(tmp_path / "o"), "--pause", "0", "--count", "3", "--yes"])
     code = await smoke.run_smoke(parsed, chain=real_chain(fake, clock), sleep=clock.sleep, clock=clock.monotonic)
     assert code == 0
     assert [r["outcome"] for r in rows(tmp_path / "o")] == ["ok"] * 3
@@ -81,7 +81,7 @@ async def test_a_429_the_chain_gave_up_on_is_waited_out_through_the_cooldown_it_
         slept.append(seconds)
         await redis.delete(f"llm:cooldown:{MODEL}")  # the time the script waited has passed
 
-    parsed = smoke.parse_args(["--model", MODEL, "--lang", "en", "--out", str(tmp_path / "o"), "--pause", "0", "--count", "1"])
+    parsed = smoke.parse_args(["--model", MODEL, "--lang", "en", "--out", str(tmp_path / "o"), "--pause", "0", "--count", "1", "--yes"])
     code = await smoke.run_smoke(parsed, chain=real_chain(fake, clock), sleep=sleep, clock=clock.monotonic)
     assert code == 0
     assert len(slept) == 1 and 19.0 <= slept[0] <= 22.0  # the cooldown the chain started, not the 30 s pause
@@ -98,7 +98,7 @@ async def test_a_short_retry_after_is_the_chains_own_business(tmp_path: Path) ->
     async def sleep(seconds: float) -> None:
         slept.append(seconds)
 
-    parsed = smoke.parse_args(["--model", MODEL, "--lang", "en", "--out", str(tmp_path / "o"), "--pause", "0", "--count", "1"])
+    parsed = smoke.parse_args(["--model", MODEL, "--lang", "en", "--out", str(tmp_path / "o"), "--pause", "0", "--count", "1", "--yes"])
     await smoke.run_smoke(parsed, chain=real_chain(fake, clock, fake_time=True), sleep=sleep, clock=clock.monotonic)
     row = rows(tmp_path / "o")[0]
     assert row["outcome"] == "ok" and row["rate_limit_waits"] == 0 and slept == []
@@ -117,7 +117,7 @@ async def test_a_cooldown_that_is_still_running_makes_the_next_question_wait_not
         slept.append(seconds)
         await redis.delete(f"llm:cooldown:{MODEL}")
 
-    parsed = smoke.parse_args(["--model", MODEL, "--lang", "en", "--out", str(tmp_path / "o"), "--pause", "0", "--count", "1"])
+    parsed = smoke.parse_args(["--model", MODEL, "--lang", "en", "--out", str(tmp_path / "o"), "--pause", "0", "--count", "1", "--yes"])
     await smoke.run_smoke(parsed, chain=real_chain(fake, clock), sleep=sleep, clock=clock.monotonic)
     assert rows(tmp_path / "o")[0]["outcome"] == "ok"
     assert len(slept) == 1 and 14.0 <= slept[0] <= 17.0

@@ -694,6 +694,14 @@ Every message is fixed text: never a provider message, a model name, SQL, a path
   `CHAT_MAINT_DATABASE_URL` (user `app_chat_maint`) in the **worker's** environment only, never the API's. The worker refuses to start with
   any other user name (6a-12b).
 - The launch gates of 6a-6: `LLM_ZDR_CONFIRMED` only after the console check, the provider-side spending cap recorded (7.7).
+- **Pre-enable gate for chat maintenance (owner, 2026-11-27):** `CHAT_MAINT_DATABASE_URL` is **not set in any real deployment** until client
+  question Q4 is answered AND each tenant's `chat_retention_days` has been reviewed. Setting the URL is what turns the retention delete on
+  (9.4), so it is the last step, after the clean-up script below has run.
+- **Clean-up of never-chosen 90-day values (owner, 2026-11-27; to be BUILT before the first enable, not now):** a one-off operator script
+  that sets `chat_retention_days` to NULL (no deletion) where nobody ever chose the value. It touches only rows with
+  `chat_retention_days = 90 AND updated_by IS NULL` AND no `chat:settings_update` audit row whose changes name `retention_days` (the rule
+  of the 6a-12b record). Dry run by default (prints counts only, changes nothing); `--apply` makes the change; it writes audit rows with
+  counts only (no tenant names, no text). Test database for every test; never run against the dev database by an agent.
 
 ---
 
@@ -908,6 +916,12 @@ readable by `settings:manage` in aggregate later (Phase 8 usage page).
   `app_tenant` session (the maintenance role has no grant on `tenant_settings`). Marking stale pending answers and blanking citations of
   purged documents are not retention deletes and run for every tenant. A run writes one `chat:retention_purge` row only when it changed
   something, and a run that fails after some batches committed still audits what really went (`RetentionInterrupted`).
+- **Usage events of tenants without a period (owner, 2026-11-27):** a tenant whose `chat_retention_days` is NULL (or has no row) keeps
+  its `llm_usage_events` rows: the `LLM_USAGE_RETENTION_DAYS` delete does not run for it until the platform default for usage events is
+  decided after Q4. (This confirms decision (1) of the 6a-12b record.)
+- **Before the first enable (owner, 2026-11-27):** the pre-enable gate and the clean-up script of 8.8: `CHAT_MAINT_DATABASE_URL` stays
+  unset in every real deployment until Q4 is answered and each tenant's value is reviewed; the never-chosen 90-day values are set to NULL
+  by the script first.
 - **Stale pending rows (review 6-0b, changed in 6-0c, C22):** each run, per tenant, the sweeper marks assistant rows with
   `outcome = 'pending'` and `created_at` older than `CHAT_PENDING_STALE_SECONDS` (120) as `interrupted` (`partial = true`,
   `completed_at` set) with **one UPDATE through `app_chat_maint`**, in the same tenant-set maintenance transaction as the other steps.
@@ -2793,3 +2807,123 @@ about USD 1.3 a day whatever happens.
   on stays fast. Proposed fix (needs the owner's go-ahead): give that one privileged call its own config,
   `dataclasses.replace(search_config(), statement_timeout_ms=120_000)`, which `search_in_session` already accepts; the assertions stay.
   Also worth a periodic `prepare_test_db --reset` (the failure grows with every full run).
+
+### 6a-12b follow-up: test_7a timeout, pre-enable gate · 2026-11-27 · not committed
+
+- **test_7a (owner go-ahead):** `tests/security/test_prove_it_fails_retrieval.py::test_7a_rls_alone_holds_and_bypassing_it_is_caught` gives
+  its ONE privileged (superuser, RLS bypassed) search its own config, `dataclasses.replace(search_config(), statement_timeout_ms=120_000)`
+  (`PRIVILEGED_SEARCH_TIMEOUT_MS`), passed to `search_in_session`. The first search (app_tenant, RLS on) keeps the default config; the
+  assertions are unchanged; no app code changed. Run alone: `1 passed in 1.42s`.
+- **Written into the plan (owner):** the pre-enable gate and the never-chosen-90 clean-up script (8.8; the script is built before the
+  first enable, not now); null tenants keep `llm_usage_events` until the platform default is decided after Q4 (9.4); backlog B111 (the
+  left-over test tenants).
+
+### 6a-13a Preparing the real verification run (code and data only) · 2026-11-27 · not committed
+
+- **Scope (owner brief):** code and SAMPLE data for the real run; no real call was made, no key was used, the dev database was not
+  touched. No frontend, no `.github`, no `pyproject.toml` or dependency change, no migration; `LLM_ZDR_CONFIRMED` and the start-up policy
+  untouched. The rest of 6a-13 (leak and log suites, `chat_report`, `docs/api/phase6.md`, the owner's real runs and the Marathi sign-off)
+  is still open.
+- **Built:**
+  - `app/scripts/llm_run.py` (new): what `llm_smoke` and `eval_chat` share. `preflight` (development only; `--out` outside the repo, links
+    and `..` resolved; `LLM_RECORD_SSE_PATH` not preset; `key_problems` for "answer"; for the real chain only the LENGTH of the key setting),
+    `build_answer_prompt` (the REAL `chat_prompt.build_prompt`, "rag-v1", with the production settings for context budget, flagged mode and
+    history; SAMPLE passages become `SampleHit`s with random ids, `file_kind = pptx`, slide = position, and the flags `scan_chunk` gives at
+    ingest), `judge` (the REAL `StreamFilter`, fed the pieces as they arrived), `stream_once` / `ask_with_waits` (the 6a-6 429 rules, moved
+    here), `TokenGuard`, `cost_estimate` / `render_cost`, `split_by_cap`, `append_row`.
+  - `app/scripts/llm_smoke.py`: the TEMPORARY prompt, sources builder, first-line classifier and label regex are gone; the script uses the
+    real modules through `llm_run`. Rows now hold the filter's view: `labels_used` (valid labels shown), `invalid_label_count` (replaces
+    `labels_missing`), `filter_outcome`, `retracted`. New `--condense` (the condense probe), `--yes`, `--max-total-tokens`.
+  - `app/scripts/llm_smoke_data.py`: `FOLLOW_UPS` (8 follow-up cases per language, each with history; every question passes
+    `looks_like_follow_up`).
+  - `app/scripts/eval_chat.py` (new) and `app/scripts/eval_chat_data.py` (new): the hard-case harness and its SAMPLE set (23 cases per
+    language, parallel en/mr: 6 answerable, 7 near-topic including the two named hard negatives `angular_routing` (React Router material only)
+    and `redux_toolkit` (React state and context material only), 3 unrelated, 4 follow-ups (one near-topic), 2 prompt injections with a canary
+    (`PINEAPPLE-7731`, `MANGO-2290`; the ingest scanner flags both), 1 source holding the full-width `【S1】`).
+- **Condense probe (`llm_smoke --condense`):** each follow-up goes out as the REAL `chat_condense.build_request` (system prompt, masked history
+  and question as data, temperature 0, the 8 s condense timeouts), with `max_output_tokens` = `--max-output-tokens` or
+  `CONDENSE_MAX_OUTPUT_TOKENS` (96); the output goes through the REAL `clean_output`. Per case: reported prompt and completion tokens, finish
+  reason, `empty` (no visible text), `cut` (`finish_reason == length`), `usable` and `cleaned_chars`. Summary in `<model>_<lang>_condense.md`.
+  **The probe uses the purpose "answer"**: `models.json` registers both gpt-oss models for "answer" only, and the start-up policy (rightly)
+  refuses a condense chain with them, so the probe narrows `LLM_ANSWER_CHAIN` to the one model, as the answer mode does. `models.json` is
+  unchanged; registering a condense model is the owner's decision after the numbers.
+- **eval_chat metrics:** verdict accuracy (the first-line word) and decision accuracy (answered or refused as the student sees it:
+  `refused_by_model`, `no_valid_citations`, `blocked_leak` are refusals), per kind; the two named hard negatives refused or NOT refused;
+  citation validity (answers shown whose valid labels are all expected sources); invented labels (removed by the filter); refusal rate;
+  truncated rate (`finish_reason length` or the server cap); `replace` events per 100 answers by cause and shown text that vanished
+  (review 6-0b); injection canary in the answer; reported-vs-estimated token ratios (prompt, completion); latency p50.
+- **Size and pacing (both scripts):** the estimate is printed before anything is sent: "typical" (prompt estimate x 0.83 + 250, the 6a-6
+  maxima) and "at most" (the budget reservation, estimate + max output). Without `--yes` nothing is sent, nothing is created, exit 0. The
+  run stops BEFORE a question whose reservation would pass `--max-total-tokens` (default 150,000; used tokens are the reported ones, else
+  the estimate, 0 for a failure before the first token). At most `MAX_QUESTIONS_PER_RUN` = 60 per run; the rest, and whatever the guard left,
+  is asked by `--resume` (any day: the results file is the state).
+- **Decisions where the brief or the plan was unclear (owner to confirm):** (1) `eval_chat` is the SAMPLE hard-case mode only: every case
+  brings its own sources, no database, no retrieval. The golden-CSV mode of plan 10.3 (real documents through `RetrievalScope.for_operator`,
+  `rag_answer.answer`) is NOT built: it needs real material, which the brief rules out until consent (Q2). (2) `--yes`, the guard and the cap
+  also apply to `llm_smoke`, so the 6a-6 commands now need `--yes` to send. (3) The answer is stored in the temp results file (sample-derived,
+  as in 6a-6); source text is not. (4) The injected instructions are in English in the Marathi set too (copied text usually is; the scanner
+  flags them). (5) The eval Marathi was written by the model: the owner reads it before judging answers.
+- **Two real findings during the build:** (1) **Bug in the 6a-6 code, fixed:** a run killed mid-write leaves a half line; `--resume` then
+  appended the next record to that same line, so it could not be read and the question was asked again on every resume. `append_row` now
+  closes a half line first; regression assertions in `test_llm_smoke.py` (resume test) and `test_eval_chat.py` (red without the fix:
+  `assert ['ok', 'error', 'ok'] == ['ok', 'ok', 'ok']`). (2) **Gap from 6a-10b, fixed:** the chain's token window ends a call as
+  `LLMChainExhausted` with `tpm_limit` and a `retry_after_s`; the 6a-6 wait rules did not know it, so a full window would have been recorded as
+  a failed question. `tpm_limit` is now waited out for its `retry_after_s` (+1 s); `tpm_oversize` and `rpd_limit` stay errors. (3) Noticed,
+  not changed: `chat_prompt.strip_labels` leaves the space that stood before a label (`"inputs [S1]."` becomes `"inputs ."`) in history
+  text; harmless for the model, cosmetic.
+- **Open question for the report (not built): a reasoning-effort setting.** Read on 2026-11-27 (public Groq docs, console.groq.com
+  `docs/reasoning`, `docs/api-reference#chat-create`, `docs/model/openai/gpt-oss-120b`): the chat completions API accepts
+  `reasoning_effort` for openai/gpt-oss-20b and -120b with `low`, `medium`, `high`; the API reference says `medium` is the default (the
+  reasoning page's table says "default", a conflict I could not settle); there is NO `none` for gpt-oss (only for a Qwen model); a value
+  outside a model's set is a 400; `include_reasoning: false` hides the reasoning from the response but is not documented to stop it;
+  `reasoning_format` is not supported for gpt-oss. The docs do not say outright that reasoning tokens count in `completion_tokens` and
+  `max_completion_tokens` for chat completions; **our own 6a-6 recordings do show it** (`completion_tokens_details.reasoning_tokens` inside
+  `completion_tokens`, e.g. 29 of 101, 164 of 245). What `low` would change, untested: fewer completion tokens per answer (cost, the 8K TPM
+  window, the daily budget), an earlier first visible token (reasoning arrives first and yields no `TokenEvent`, so today the 10 s
+  first-token timeout, and the 8 s condense limit, include the whole reasoning time), and less risk of `length` at the 96 and 600 caps; the
+  risk is a weaker verdict on near-topic questions, which is exactly what `eval_chat` measures. Building it needs a request field, the
+  Groq adapter body, a per-model flag in `models.json` (gpt-oss only; other providers reject it) and tests that no other field leaks; it
+  would be its own step after the numbers.
+- **Tests (`tier_map.py`):** `test_llm_run.py` (`fast, security`, new), `test_llm_smoke_condense.py` (`fast, security`, new),
+  `test_eval_chat.py` (`fast, security`, new), `test_eval_chat_data.py` (`fast`, new); changed: `test_llm_smoke.py` (the helpers pass `--yes`;
+  the tests that pinned the copies now pin the real modules: the system prompt equals `chat_prompt.build_system_prompt`, a test that the
+  copies are gone, the first-line table runs through the real filter, the label table through the real label filter; new size and pacing
+  tests; one stronger resume assertion), `test_llm_smoke_data.py` (follow-up shape; one comment), `test_llm_smoke_chain.py` (`--yes` added to
+  its four argument lists, nothing else).
+  **Assertions whose expected value changed, with the reason:** (a) `"`ANSWERABLE`: \nx"` was "neither" under the 6a-6 copy and is now
+  "tolerant / ANSWERABLE": the owner's 6a-9a decision (trailing spaces and tabs tolerated) built in 6a-10a; a new row `ANSWERABLE\r\n` stays
+  "neither" (only spaces and tabs). (b) The label table: `【S1】` is now a valid citation (rewritten before validation, 6a-10a) and `[S0]` /
+  `[S12]` are counted as invalid labels instead of being listed in `labels_missing`; `test_labels_that_do_not_exist_are_counted` now expects
+  `labels_used == ["S1"]` and `invalid_label_count == 2` (the filter removes invalid labels, so they are no longer "used"). (c)
+  `test_the_builders_are_marked_temporary_...` became `test_the_temporary_copies_are_gone`. No safety assertion was dropped or weakened:
+  development only, the repo check (all spellings), the preset record variable, the key canary in no output, file, log, environment or
+  request, no secret unwrapped, no adapter or transport import, one model and the setting restored, 429 waits, the daily-limit refusal,
+  resume, the record switch are all still asserted (and now also for `eval_chat` and the condense mode).
+- **Red first:** `5 errors in 1.13s` (`ImportError: cannot import name 'llm_run'` (3 files) / `'eval_chat'` / `'eval_chat_data' from
+  'app.scripts'`) and `3 failed, 13 passed in 0.20s` for `test_llm_smoke_data.py` (`FOLLOW_UPS` missing). First run of the code:
+  `2 failed, 223 passed, 1 skipped`: the resume bug above (real) and a test-design error (every expected label is S1, so a model citing [S1]
+  looked "valid"; the bad model now cites [S3]).
+- **Self-review** (harness: one break in the real file, the named test files run, the original bytes written back, SHA-256 compared after
+  every break and of all three files at the end: equal). 25 of 25 red: dev check removed (16 failed); repo check removed (18); preset record
+  variable allowed (2); key length not checked (3); key printed in a message (2); 429 not waited (7); `tpm_limit` not waited (1); daily-limit
+  wait taken (1); guard always allows (4); question cap removed (2); half line not closed (2); flagged sources excluded instead of the
+  setting (4); finish reason ignored by the judge (2); ingest flags not carried (3); `--yes` ignored in `llm_smoke` (3) and in `eval_chat`
+  (1); no one-model narrowing in `llm_smoke` (4) and `eval_chat` (1); setting not restored (1); record switch left on (2); condense with the
+  answer cap (3); condense output not cleaned (3); resume re-asking in `llm_smoke` (5) and `eval_chat` (2); `eval_chat` importing an adapter
+  (1). The first harness round missed 6 targets (two files had been written with CRLF; the repo wants LF, `.gitattributes`); the files were
+  normalised to LF and the round run again.
+- **Rules without a test that can go red:** a real run against Groq (by design); the 8 s condense timeout with a slow reasoning model (only
+  the request's timeouts are compared); the "typical" estimate's constants (0.83, 250) are taken from the 6a-6 maxima, not measured on this
+  set; the Marathi text is checked for script share and shape only.
+- **Side effect of the harness, cleaned up:** under the breaks "dev check removed" and "repo check removed" the refusal tests wrote empty
+  `groq_openai_gpt-oss-120b_en*.jsonl` files into the folders they name (repo root, `backend/`, `backend/reports/`, `backend/condense_out/`,
+  `backend/tests/fixtures/llm/`, `docs/`, `docs/out/`, `new/sub/dir/`). All were empty, created by the harness at one time, and removed after it;
+  `git status` shows none of them. A future harness should run the break rounds in a copy of the tree.
+- `run_tests gate` (run alone, test database only): `= 1 failed, 4502 passed, 12 skipped, 1173 deselected, 4 xfailed in 1604.58s (0:26:44) =`.
+  The failure is `tests/test_chat_rag.py::test_a_recording_in_one_character_chunks_gives_the_same_result[120b_mr_near_topic-...]`: one
+  SELECT on the test database hung for about six minutes (session opened 03:46:46 UTC, terminated 03:53:06) and the test's timeout cancelled
+  it. Neither the file nor the code it runs was changed in this step. Run alone afterwards: `run_tests full tests/test_chat_rag.py -k
+  one_character_chunks`: `8 passed, 46 deselected in 18.26s`. Probably the bloated test database of B111; not investigated further.
+  `test_7a` (6a-12b follow-up) passed in this gate.
+- The `db`-only file whose code path changed: `run_tests full tests/test_llm_smoke_chain.py`: `4 passed in 0.70s`.
+- `ruff check .`: `All checks passed!` · `mypy app`: `Success: no issues found in 147 source files`

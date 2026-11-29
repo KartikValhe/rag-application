@@ -35,7 +35,7 @@ def test_six_short_passages_per_language(lang: str) -> None:
     passages = data.PASSAGES[lang]
     assert len(passages) == 6
     for p in passages:
-        assert p.location.startswith("SAMPLE"), p.title  # every source is marked as sample, also inside the prompt
+        assert p.location.startswith("SAMPLE"), p.title  # every source is marked as sample in the data
         assert 40 <= len(p.text) <= 700, p.title
         assert p.title and p.section
 
@@ -89,3 +89,30 @@ def test_sources_hold_no_instruction_to_the_model_and_no_label_look_alike() -> N
     for lang in LANGS:
         for p in data.PASSAGES[lang]:
             assert not re.search(r"\[S\d|ANSWERABLE|NOT_IN_SOURCES|<source", p.text + p.title + p.section)
+
+
+# ── the follow-up cases of the condense probe (step 6a-13a) ──────────────────────────────────────────
+
+
+@pytest.mark.parametrize("lang", LANGS)
+def test_follow_up_cases_are_real_condense_candidates_with_history(lang: str) -> None:
+    from app.services.chat_condense import looks_like_follow_up
+
+    cases = data.FOLLOW_UPS[lang]
+    assert 6 <= len(cases) <= 12
+    assert len({c.id for c in cases}) == len(cases)
+    for c in cases:
+        assert re.fullmatch(rf"{lang}-f\d{{2}}", c.id), c.id
+        assert c.history, c.id  # the first turn is never condensed, so every case has history
+        assert all(q.strip() and a.strip() for q, a in c.history), c.id
+        assert looks_like_follow_up(c.question), c.id  # the production rule would send it to condense
+
+
+def test_follow_up_cases_are_in_their_language_and_hold_no_real_data() -> None:
+    for c in data.FOLLOW_UPS["mr"]:
+        assert _devanagari_share(c.question) > 0.3, c.id
+    for c in data.FOLLOW_UPS["en"]:
+        assert _devanagari_share(c.question) == 0.0, c.id
+    for lang in LANGS:
+        text = " ".join(c.question + " ".join(q + a for q, a in c.history) for c in data.FOLLOW_UPS[lang])
+        assert not re.search(r"@|https?://|\b\d{10}\b", text)

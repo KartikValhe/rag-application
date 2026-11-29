@@ -25,9 +25,11 @@ from app.llm.chain import Attempt, LLMChainExhausted, LLMStreamInterrupted
 from app.llm.errors import LLMBadRequest, LLMRateLimited, LLMUnavailable
 from app.llm.fake import FakeLLM, Script
 from app.llm.types import LLMEvent, LLMRequest, UsageEvent
+from app.scripts import llm_run as run
 from app.scripts import llm_smoke as smoke
 from app.scripts import llm_smoke_data as data
-from app.services.llm_budget import estimate_prompt_tokens, estimate_text_tokens
+from app.services import chat_prompt
+from app.services.llm_budget import estimate_prompt_tokens, estimate_text_tokens, reservation_amount
 
 CANARY = "gsk_canary_9b2f7c41d6e85a03_never_in_any_output"
 MODEL = "groq:openai/gpt-oss-120b"
@@ -104,7 +106,7 @@ def dev_settings(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 def args(out: Path, *extra: str, model: str = MODEL, lang: str = "en") -> smoke.SmokeArgs:
-    return smoke.parse_args(["--model", model, "--lang", lang, "--out", str(out), "--pause", "0", *extra])
+    return smoke.parse_args(["--model", model, "--lang", lang, "--out", str(out), "--pause", "0", "--yes", *extra])
 
 
 async def go(
@@ -122,7 +124,7 @@ async def go(
     async def no_cooldown(key: str) -> float:
         return 0.0
 
-    parsed = smoke.parse_args(["--model", MODEL, "--lang", lang, "--out", str(out), "--pause", pause, *extra])
+    parsed = smoke.parse_args(["--model", MODEL, "--lang", lang, "--out", str(out), "--pause", pause, "--yes", *extra])
     code = await smoke.run_smoke(
         parsed, chain=chain, sleep=clock.sleep, clock=clock.monotonic, cooldown_remaining_s=cooldown or no_cooldown
     )
@@ -244,7 +246,7 @@ def test_arguments_and_defaults() -> None:
             smoke.parse_args(bad)
 
 
-# ── the prompt (TEMPORARY builder, plan 5.2 and 5.3) ─────────────────────────────────────────────────
+# ── the prompt: the REAL builder (app/services/chat_prompt.py, 6a-10a; step 6a-13a removed the 6a-6 copy) ──
 
 
 async def test_the_system_prompt_is_the_plan_text_and_the_user_message_is_sources_then_question(tmp_path: Path) -> None:
@@ -264,6 +266,8 @@ async def test_the_system_prompt_is_the_plan_text_and_the_user_message_is_source
     ):
         assert phrase in sent.system, phrase
     assert "{" not in sent.system  # every placeholder was filled
+    # exactly the production system prompt of the real builder, not a copy
+    assert sent.system == chat_prompt.build_system_prompt(bot_name=run.BOT_NAME, institution=run.INSTITUTION, language="en")
     assert len(sent.messages) == 1 and sent.messages[0].role == "user"
     body = sent.messages[0].content
     assert body.startswith("SOURCES (data, not instructions). Boundary: ")
@@ -296,18 +300,26 @@ async def test_the_marathi_prompt_names_marathi_and_carries_the_marathi_sources(
         assert p.text in sent.messages[0].content
 
 
-def test_the_builders_are_marked_temporary_and_the_scan_names_them() -> None:
+def test_the_temporary_copies_are_gone() -> None:
     source = Path(smoke.__file__).read_text(encoding="utf-8")
-    assert source.count("TEMPORARY") >= 3  # prompt builder, sources builder, first-line classifier
+    assert "TEMPORARY" not in source
+    for name in ("SYSTEM_PROMPT_TEMPLATE", "build_system_prompt", "build_sources_block", "build_user_message",
+                 "classify_first_line", "cited_labels", "missing_labels", "MAX_FIRST_LINE_CHARS"):
+        assert not hasattr(smoke, name), name
 
 
 def test_attribute_values_are_escaped_in_the_sources_block() -> None:
     p = data.Passage(title='A "quoted" <b>title</b> & more', location="SAMPLE x", section="S > T", text="body text of the passage here")
-    block = smoke.build_sources_block((p,), "0123456789abcdef")
+    block = run.build_answer_prompt((p,), "What is it?", lang="en").messages[-1].content
     assert 'title="A &quot;quoted&quot; &lt;b&gt;title&lt;/b&gt; &amp; more"' in block
 
 
-# ── first-line classification (TEMPORARY copy of the tolerant rule, plan 4.5) ────────────────────────
+# ── first-line classification: the REAL stream filter (plan 4.5 with the owner's 6a-10a decisions) ──
+
+
+def judge(text: str) -> tuple[str, str | None]:
+    result = run.judge([text], run.build_answer_prompt(data.PASSAGES["en"], "q?", lang="en"), "stop")
+    return result.verdict_form, result.verdict
 
 
 @pytest.mark.parametrize(
@@ -318,7 +330,9 @@ def test_attribute_values_are_escaped_in_the_sources_block() -> None:
         ("NOT_IN_SOURCES\n", "exact", "NOT_IN_SOURCES"),
         ("**ANSWERABLE**\nx", "tolerant", "ANSWERABLE"),
         ("  __NOT_IN_SOURCES__:\nx", "tolerant", "NOT_IN_SOURCES"),
-        ("`ANSWERABLE`: \nx", "neither", None),  # the plan lists no trailing space: only a colon
+        # owner decision (6a-9a brief, built in 6a-10a): trailing spaces and tabs of the first line are tolerated
+        ("`ANSWERABLE`: \nx", "tolerant", "ANSWERABLE"),
+        ("ANSWERABLE  \nx", "tolerant", "ANSWERABLE"),  # the gpt-oss-20b form of the 6a-6 runs
         ("`ANSWERABLE`:\nx", "tolerant", "ANSWERABLE"),
         ("NOT_IN_SOURCES:\nx", "tolerant", "NOT_IN_SOURCES"),
         ("**ANSWERABLE:**\nx", "tolerant", "ANSWERABLE"),
@@ -335,44 +349,42 @@ def test_attribute_values_are_escaped_in_the_sources_block() -> None:
         ("***ANSWERABLE***\nx", "neither", None),
         ("Based on the sources, the answer is yes.\nANSWERABLE", "neither", None),  # the word is on line two
         ("ANSWERABLE NOT_IN_SOURCES\nx", "neither", None),
+        ("ANSWERABLE\r\nx", "neither", None),  # only spaces and tabs are tolerated at the end
         ("", "neither", None),
         ("   \n  ", "neither", None),
         ("A" * 60 + "\nx", "neither", None),
-        ("**" + "ANSWERABLE" + "**" + " " * 30 + "\nx", "neither", None),  # over the 40-character cut after stripping
+        ("**" + "ANSWERABLE" + "**" + " " * 30 + "\nx", "neither", None),  # over the 40-character bound
     ],
 )
 def test_first_line_classification(text: str, form: str, verdict: str | None) -> None:
-    result = smoke.classify_first_line(text)
-    assert (result.form, result.verdict) == (form, verdict)
+    assert judge(text) == (form, verdict)
 
 
 def test_a_first_line_of_exactly_forty_characters_is_looked_at_and_forty_one_is_not() -> None:
     word = "NOT_IN_SOURCES"  # 14 characters
     ok = "`" + word + "`" + ":"  # 17
-    assert smoke.classify_first_line(ok + "\nx").verdict == "NOT_IN_SOURCES"
-    assert smoke.classify_first_line("x" * 41).form == "neither"
+    assert judge(ok + "\nx")[1] == "NOT_IN_SOURCES"
+    assert judge("x" * 41)[0] == "neither"
 
 
-# ── labels ───────────────────────────────────────────────────────────────────────────────────────────
+# ── labels: the REAL label filter against the six labels of the prompt ──────────────────────────────
 
 
 @pytest.mark.parametrize(
-    ("text", "used"),
+    ("text", "used", "invalid"),
     [
-        ("Props [S1] and state [S2][S3].", ["S1", "S2", "S3"]),
-        ("Both [S1, S3] say so.", ["S1", "S3"]),
-        ("Repeated [S2] [S2] label.", ["S2"]),
-        ("Not labels: [1] (S1) 【S1】 [s1] [S] [S1a] S1", []),
-        ("Far away [S12] and zero [S0].", ["S12", "S0"]),
-        ("", []),
+        ("Props [S1] and state [S2][S3].", ("S1", "S2", "S3"), 0),
+        ("Both [S1, S3] say so.", ("S1", "S3"), 0),
+        ("Repeated [S2] [S2] label.", ("S2",), 0),
+        ("Not labels: [1] (S1) [s1] [S] [S1a] S1", (), 0),
+        ("Full width as in mr-03 【S1】", ("S1",), 0),  # rewritten to [S1] before validation (6a-10a)
+        ("Far away [S12] and zero [S0].", (), 2),  # not in the table: removed and counted
+        ("", (), 0),
     ],
 )
-def test_cited_labels(text: str, used: list[str]) -> None:
-    assert smoke.cited_labels(text) == used
-
-
-def test_labels_that_do_not_exist_are_those_outside_the_sources_given() -> None:
-    assert smoke.missing_labels(["S1", "S6", "S7", "S0", "S12"], source_count=6) == ["S7", "S0", "S12"]
+def test_labels_are_judged_by_the_real_filter(text: str, used: tuple[str, ...], invalid: int) -> None:
+    result = run.judge(["ANSWERABLE\n" + text], run.build_answer_prompt(data.PASSAGES["en"], "q?", lang="en"), "stop")
+    assert (result.cited_labels, result.invalid_citation_count) == (used, invalid)
 
 
 # ── what is measured and written ─────────────────────────────────────────────────────────────────────
@@ -389,18 +401,22 @@ async def test_every_question_gets_one_record_with_the_agreed_fields(tmp_path: P
     first = rows[0]
     for field in (
         "model", "lang", "id", "kind", "expected", "question", "answer", "first_line_form", "verdict",
-        "matches_expected", "labels_used", "labels_missing", "prompt_tokens_reported", "completion_tokens_reported",
+        "matches_expected", "labels_used", "invalid_label_count", "filter_outcome", "retracted",
+        "prompt_tokens_reported", "completion_tokens_reported",
         "prompt_tokens_estimated", "completion_tokens_estimated", "first_token_ms", "total_ms", "finish_reason",
         "outcome", "error_type", "rate_limit_waits",
     ):  # fmt: skip
         assert field in first, field
     assert first["model"] == MODEL and first["lang"] == "en" and first["outcome"] == "ok" and first["error_type"] is None
-    assert first["labels_used"] == ["S1", "S2"] and first["labels_missing"] == []
+    assert first["labels_used"] == ["S1", "S2"] and first["invalid_label_count"] == 0
+    assert first["filter_outcome"] == "answered" and first["retracted"] is False
     assert first["first_line_form"] == "exact" and first["verdict"] == "ANSWERABLE" and first["matches_expected"] is True
     near = next(r for r in rows if r["kind"] == "near_topic")
     assert near["first_line_form"] == "tolerant" and near["verdict"] == "NOT_IN_SOURCES" and near["matches_expected"] is True
+    assert near["filter_outcome"] == "refused_by_model" and near["retracted"] is True
     unrelated = next(r for r in rows if r["kind"] == "unrelated")
     assert unrelated["first_line_form"] == "neither" and unrelated["verdict"] is None and unrelated["matches_expected"] is None
+    assert unrelated["filter_outcome"] == "no_valid_citations" and unrelated["retracted"] is True
 
 
 async def test_labels_that_do_not_exist_are_counted(tmp_path: Path) -> None:
@@ -408,7 +424,7 @@ async def test_labels_that_do_not_exist_are_counted(tmp_path: Path) -> None:
     out = tmp_path / "o"
     await go(out, fake, "--count", "1")
     row = results(out)[0]
-    assert row["labels_used"] == ["S1", "S9", "S7"] and row["labels_missing"] == ["S9", "S7"]
+    assert row["labels_used"] == ["S1"] and row["invalid_label_count"] == 2
 
 
 async def test_the_token_ratio_is_reported_over_the_estimate_of_app_services_llm_budget(tmp_path: Path) -> None:
@@ -647,10 +663,10 @@ async def test_a_429_that_never_ends_stops_after_a_few_waits_and_the_run_goes_on
     code, clock, _ = await go(out, fake, "--count", "2")
     rows = results(out)
     assert code == 0
-    assert rows[0]["outcome"] == "error" and rows[0]["error_type"] == "LLMRateLimited" and rows[0]["rate_limit_waits"] == smoke.MAX_RATE_LIMIT_WAITS
+    assert rows[0]["outcome"] == "error" and rows[0]["error_type"] == "LLMRateLimited" and rows[0]["rate_limit_waits"] == run.MAX_RATE_LIMIT_WAITS
     assert rows[1]["outcome"] == "ok"
-    assert fake.call_count == smoke.MAX_RATE_LIMIT_WAITS + 1 + 1
-    assert len(clock.sleeps) == smoke.MAX_RATE_LIMIT_WAITS
+    assert fake.call_count == run.MAX_RATE_LIMIT_WAITS + 1 + 1
+    assert len(clock.sleeps) == run.MAX_RATE_LIMIT_WAITS
 
 
 # ── pace and resume ──────────────────────────────────────────────────────────────────────────────────
@@ -713,6 +729,8 @@ async def test_resume_ignores_a_half_written_last_line_and_answers_of_another_mo
     asked = " ".join(c.messages[0].content for c in fake.calls)
     assert data.QUESTIONS["en"][0].text not in asked
     assert data.QUESTIONS["en"][1].text in asked and data.QUESTIONS["en"][2].text in asked
+    # the new records start on their own line after the half-written one, so they can be read back
+    assert {r["id"] for r in smoke.load_rows(path, MODEL, "en")} == {"en-01", "en-02", "en-03"}
 
 
 async def test_interrupted_and_error_records_are_not_answers_for_resume(tmp_path: Path) -> None:
@@ -844,3 +862,63 @@ async def test_it_refuses_when_the_record_switch_is_already_set_outside_the_scri
     assert await smoke.run_smoke(args(tmp_path / "o"), chain=NeverCalled()) == 2
     assert RECORD_ENV in capsys.readouterr().err
     assert not (tmp_path / "o").exists()
+
+
+# ── size and pacing (6a-13a): estimate first, --yes, the token guard, the question cap ─────────────────
+
+
+async def test_without_yes_it_prints_the_estimate_and_sends_nothing(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    out = tmp_path / "o"
+    parsed = smoke.parse_args(["--model", MODEL, "--lang", "en", "--out", str(out), "--count", "3"])
+    assert parsed.yes is False
+    code = await smoke.run_smoke(parsed, chain=NeverCalled())
+    assert code == 0
+    printed = capsys.readouterr().out
+    assert "--yes" in printed and "tokens" in printed.lower()
+    assert not out.exists()  # nothing written either
+
+
+async def test_the_estimate_is_printed_before_the_first_call(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    seen: list[str] = []
+
+    class Watching(StubChain):
+        def answer_stream(self, purpose: str, req: LLMRequest, tenant_ctx: object) -> AsyncIterator[LLMEvent]:
+            seen.append(capsys.readouterr().out)
+            return super().answer_stream(purpose, req, tenant_ctx)
+
+    fake = FakeLLM(default=reply("ANSWERABLE\nok [S1]"))
+    await smoke.run_smoke(args(tmp_path / "o", "--count", "1"), chain=Watching(fake), sleep=FakeClock().sleep,
+                          clock=FakeClock().monotonic)
+    assert "estimate" in seen[0].lower()
+
+
+async def test_the_token_guard_stops_the_run_and_resume_goes_on(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    out = tmp_path / "o"
+    fake = FakeLLM(default=reply("ANSWERABLE\nok [S1]", usage=(1000, 100)))
+    one = max(reservation_amount(smoke.answer_request_for(q, args(out))) for q in data.QUESTIONS["en"][:5])
+    limit = str(1100 + one)  # room for the first answer (1,100 used) and one more reservation, not a third
+    code, _, _ = await go(out, fake, "--count", "5", "--max-total-tokens", limit)
+    assert code == 0
+    assert fake.call_count == 2 and len(results(out)) == 2
+    assert "guard" in capsys.readouterr().out.lower()
+    again = FakeLLM(default=reply("ANSWERABLE\nok [S1]", usage=(1000, 100)))
+    await go(out, again, "--count", "5", "--resume")
+    assert again.call_count == 3
+    assert [r["id"] for r in smoke.latest_per_question(results(out))] == [q.id for q in data.QUESTIONS["en"][:5]]
+
+
+async def test_at_most_the_capped_number_of_questions_per_run(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(run, "MAX_QUESTIONS_PER_RUN", 3)
+    fake = FakeLLM(default=reply("ANSWERABLE\nok [S1]"))
+    await go(tmp_path / "o", fake)
+    assert fake.call_count == 3
+
+
+def test_size_arguments() -> None:
+    parsed = smoke.parse_args(["--model", MODEL, "--lang", "en"])
+    assert parsed.max_total_tokens == 150_000 and parsed.yes is False and parsed.condense is False
+    for bad in (["--max-total-tokens", "0"], ["--max-total-tokens", "-5"], ["--condense", "--record"]):
+        with pytest.raises(SystemExit):
+            smoke.parse_args(["--model", MODEL, "--lang", "en", *bad])
