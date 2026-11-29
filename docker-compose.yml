@@ -13,7 +13,7 @@ services:
       - ./infra/postgres/init.sql:/docker-entrypoint-initdb.d/init.sql
       - pgdata:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      test: [ "CMD-SHELL", "pg_isready -U postgres" ]
       interval: 5s
       timeout: 5s
       retries: 5
@@ -27,7 +27,7 @@ services:
     volumes:
       - redisdata:/data
     healthcheck:
-      test: ["CMD", "redis-cli", "ping"]
+      test: [ "CMD", "redis-cli", "ping" ]
       interval: 5s
       timeout: 5s
       retries: 5
@@ -51,8 +51,8 @@ services:
       - PLATFORM_DATABASE_URL=postgresql+asyncpg://app_platform:platform_password@postgres:5432/ragplatform
       - MIGRATION_DATABASE_URL=postgresql+asyncpg://postgres:postgres@postgres:5432/ragplatform
       - REDIS_URL=redis://redis:6379/0
-      - SECRET_KEY=0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
-      - PLATFORM_SECRET_KEY=fedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210
+      - SECRET_KEY=${SECRET_KEY:?set SECRET_KEY in the .env file next to docker-compose.yml}
+      - PLATFORM_SECRET_KEY=${PLATFORM_SECRET_KEY:?set PLATFORM_SECRET_KEY in the .env file next to docker-compose.yml}
       - MAIL_HOST=mailpit
       - MAIL_PORT=1025
       - FRONTEND_URL=http://localhost:5173
