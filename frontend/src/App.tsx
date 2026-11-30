@@ -40,6 +40,10 @@ import { MaterialDetailPage } from "@/features/documents/pages/MaterialDetailPag
 import { MaterialsUsagePage } from "@/features/documents/pages/MaterialsUsagePage";
 import { ErrorBoundary } from "@/components/layout";
 
+// Development-only render lab for the chat screens (step 6b-4). The condition is a build-time constant, so a production
+// build drops the lazy import and the page is not in any chunk (tests/chat_lab_build.test.ts proves it).
+const ChatLabPage = import.meta.env.DEV ? React.lazy(() => import("@/features/chat/lab/ChatLabPage")) : null;
+
 const queryClient = new QueryClient({
   defaultOptions: {
     queries: {
@@ -315,6 +319,18 @@ export const App: React.FC = () => {
                       </StudentRoute>
                     }
                   />
+
+                  {/* Development-only chat render lab: no backend calls, absent from production builds */}
+                  {ChatLabPage ? (
+                    <Route
+                      path="/dev/chat-lab"
+                      element={
+                        <React.Suspense fallback={null}>
+                          <ChatLabPage />
+                        </React.Suspense>
+                      }
+                    />
+                  ) : null}
 
                   {/* Default redirect */}
                   <Route path="/" element={<Navigate to="/login" replace />} />

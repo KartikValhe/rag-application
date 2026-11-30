@@ -234,3 +234,27 @@ body {
     min-height: 44px;
   }
 }
+
+/*
+ * Devanagari typography for Marathi text (step 6b-4). It applies to any element whose language is Marathi
+ * (lang="mr" on a chat container, set from the data language of a message or from the UI language).
+ * System Devanagari fonts first: Noto Sans Devanagari (Android), Nirmala UI (Windows), Mangal (older Windows),
+ * Kohinoor Devanagari (Apple), then the system font. Font and line-height sit in the base layer, so a utility
+ * such as font-mono or leading-tight on a single element still wins (code stays monospaced).
+ */
+@layer base {
+  :lang(mr) {
+    font-family: "Noto Sans Devanagari", "Nirmala UI", "Mangal", "Kohinoor Devanagari", system-ui, sans-serif;
+    line-height: 1.7;
+  }
+}
+
+/*
+ * Outside any layer on purpose, so it also beats tracking-* and uppercase utilities: Devanagari must have no
+ * letter-spacing (it breaks the joined letters) and no text-transform. Long words wrap instead of overflowing.
+ */
+:lang(mr) {
+  letter-spacing: normal;
+  text-transform: none;
+  overflow-wrap: anywhere;
+}

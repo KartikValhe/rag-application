@@ -1,0 +1,83 @@
+// The ONE list of label keys of the chat screens, with a one-line note of where each label will be used.
+// en.ts and mr.ts are both typed LabelTable, so TypeScript fails when a key is missing in either (or is not in this list).
+// The note is data, not a comment, so the review script (scripts/print_chat_labels.ts) can print it.
+// Later steps may add keys here under the same rules: a key only for a screen that is planned, a note, English, Marathi.
+// "{n}" is the only slot. Its value is a number (seconds, a page, a count).
+
+export const LABEL_WHERE = {
+  // ----- scope picker (6b-6) -----
+  "scope.class.label": "Scope picker (6b-6): label of the class field",
+  "scope.class.placeholder": "Scope picker (6b-6): placeholder of the class field",
+  "scope.subject.label": "Scope picker (6b-6): label of the subject field",
+  "scope.subject.placeholder": "Scope picker (6b-6): placeholder of the subject field",
+  "scope.subject.all": "Conversation row (6b-6): a stored chat with no subject, shown read-only",
+
+  // ----- composer (6b-6, 6b-7) -----
+  "composer.placeholder": "Composer (6b-6): placeholder of the question box",
+  "composer.send": "Composer (6b-6): send button",
+  "composer.stop": "Composer (6b-7): stop button while an answer is being written",
+  "composer.counter": "Composer (6b-6): character counter, {n} typed of 500 allowed",
+
+  // ----- new chat, history, delete (6b-10) -----
+  "chat.new": "Chat page (6b-10): new chat button",
+  "history.title": "History sheet (6b-10): title",
+  "history.open": "Chat page (6b-10): button that opens the history sheet",
+  "history.close": "History sheet (6b-10): close button",
+  "history.empty": "History sheet (6b-10): empty state, no stored chats yet",
+  "delete.action": "History sheet (6b-10): delete button of one chat",
+  "delete.confirm.title": "Delete confirmation (6b-10): title",
+  "delete.confirm.body": "Delete confirmation (6b-10): what happens",
+  "delete.confirm.yes": "Delete confirmation (6b-10): confirm button",
+  "delete.confirm.cancel": "Delete confirmation (6b-10): cancel button",
+
+  // ----- feedback (6b-10) -----
+  "feedback.up": "Answer feedback (6b-10): thumbs-up button",
+  "feedback.down": "Answer feedback (6b-10): thumbs-down button",
+  "feedback.comment.label": "Answer feedback (6b-10): label of the optional comment box",
+  "feedback.comment.placeholder": "Answer feedback (6b-10): placeholder of the comment box",
+  "feedback.submit": "Answer feedback (6b-10): submit button",
+
+  // ----- sources panel (6b-8) -----
+  "sources.title": "Sources sheet (6b-8): title",
+  "sources.page": "Sources sheet (6b-8): a passage from page {n}",
+  "sources.slide": "Sources sheet (6b-8): a passage from slide {n}",
+  "sources.section": "Sources sheet (6b-8): a passage from a section",
+  "sources.open": "Answer (6b-8): button that opens the sources sheet",
+  "sources.close": "Sources sheet (6b-8): close button",
+
+  // ----- outcome notices (6b-7) -----
+  "notice.truncated": "Answer notice (6b-7): the answer was cut short",
+  "notice.passages_only": "Answer notice (6b-7): only passages from the class material are shown",
+  "notice.refused": "Answer notice (6b-7): the question was refused (the refusal sentence itself comes from the server)",
+  "notice.schedule": "Answer notice (6b-7): the answer comes from the timetable",
+
+  // ----- limits, stream state (6b-7, 6b-9) -----
+  "limit.retry": "Limit banner (6b-9): try again in {n} seconds",
+  "stream.reconnecting": "Streaming turn (6b-9): the stream stalled, trying to reconnect",
+  "stream.interrupted": "Streaming turn (6b-9): the stream ended early, the student can ask again",
+
+  // ----- empty and loading states, generic errors (6b-6 to 6b-10) -----
+  "state.empty": "Chat page (6b-6): empty chat, invitation to ask a first question",
+  "state.loading": "Chat page, history sheet (6b-6, 6b-10): loading",
+  "error.generic": "Any chat screen (6b-6 to 6b-10): a generic error with no special code",
+  "error.retry": "Any chat screen (6b-6 to 6b-10): retry button on an error",
+
+  // ----- language switch (6b-4) -----
+  "language.label": "Language switch (6b-4): label of the group",
+  "language.en": "Language switch (6b-4): name of English, in English",
+  "language.mr": "Language switch (6b-4): name of Marathi, in Marathi",
+
+  // ----- aria labels -----
+  "aria.messages": "Chat page (6b-6): label of the list of messages",
+  "aria.composer": "Composer (6b-6): accessible name of the question box",
+  "aria.history.list": "History sheet (6b-10): label of the list of chats",
+  "aria.sources.panel": "Sources sheet (6b-8): label of the list of sources",
+  "aria.status": "Streaming turn (6b-7): label of the live region that announces the answer state",
+} as const;
+
+export type LabelKey = keyof typeof LABEL_WHERE;
+
+/** A table of texts, one per key. Missing, extra or misspelt keys do not compile. */
+export type LabelTable = Record<LabelKey, string>;
+
+export const LABEL_KEYS = Object.keys(LABEL_WHERE) as LabelKey[];

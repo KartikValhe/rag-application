@@ -302,3 +302,19 @@ From the least to the most drastic.
 3. **Restore the database** to the state of section 1 (the commands under "Restore later"). This is the dependable way back from migrations 0013 and 0014 and it also removes the sample document and any conversations. Restart the API afterwards.
 4. **Alembic downgrade** (`cd backend; alembic downgrade 0012`) is possible but drops **all chat tables with their data**, and 0014's downgrade refuses (changing nothing) while any tenant has no retention period set, which is the default for every tenant created since 0014. If it refuses, use the restore.
 5. **Secrets.** The old keys are gone from `.env` unless you saved them; a restore does not bring them back, and it does not need to (the database holds only password hashes, not keys).
+
+---
+
+## 10. Frontend render lab on a phone (step 6b-4)
+
+The page `/dev/chat-lab` shows the language switch, every chat label in English and Marathi, and a Devanagari typography sample. It exists only in the dev server (`npm run dev`), never in `npm run build`, and it calls no backend. The checks below come from reading `frontend/vite.config.ts`, the installed Vite 5.4 host check and `getTenantSlug` in `frontend/src/api/client.ts`; nobody has opened it on a phone yet.
+
+1. Put the PC and the phone on the same Wi-Fi network (not a guest network that isolates clients).
+2. From `frontend\`: `npm run dev`. The `--host` flag is **not** needed: `vite.config.ts` already has `server.host: true`, so Vite listens on all interfaces. Vite prints a `Network:` line such as `http://192.168.1.23:5173/`.
+3. On the phone open `http://<that address>:5173/dev/chat-lab` (for example `http://192.168.1.23:5173/dev/chat-lab`).
+4. If the page does not load: Windows Defender Firewall must allow Node.js on the **private** network profile for port 5173 (the first run usually shows a prompt; answer Allow). Type the address with `http://`, not `https://`.
+5. `server.allowedHosts` needs **no change**: it is `[".localhost"]`, but Vite always allows IPv4 addresses (`isHostAllowedWithoutCache` returns true for any IPv4 host). A name such as `mypc.local` would be refused (403 "Blocked request"); use the IP address.
+6. **Tenant on the phone.** `getTenantSlug` has no tenant for an IP address: the hostname `192.168.1.23` has more than two dot-separated parts, so the first part, `192`, becomes the tenant slug (the `?tenant=` parameter is only read when that rule does not match, so it does not help on an IPv4 address). The lab does not need a tenant. The app's start-up still sends one public-branding request and one session refresh with the slug `192`; they fail, the app falls back to default theme tokens, and the lab page itself makes no call. A **login on the phone does not work** this way. Making it work needs a hostname whose first label is the tenant (for example `acme.<ip>.nip.io`) **and** `.nip.io` added to `allowedHosts` in `vite.config.ts`; that file is outside the scope of 6b-4 (6b-11 may edit it), so nothing was changed.
+7. On the phone, tap `मराठी` in the switch. The choice is stored in that browser only (key `chat_ui_language`), and the Marathi build flag is on in `npm run dev` (see below).
+
+**Marathi flag.** `VITE_CHAT_MARATHI_UI`: on in dev builds, off in production builds. `VITE_CHAT_MARATHI_UI=true npm run build` turns it on in a production build (only after the owner signs the Marathi off); `VITE_CHAT_MARATHI_UI=false npm run dev` shows what students see while it is off. Print the review table with `npm run --silent chat:labels > labels.md`.

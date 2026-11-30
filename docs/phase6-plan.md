@@ -1537,6 +1537,24 @@ The fetch stream client, the retry table and a development probe. No UI, no back
 
 **Not run:** the network part of the probe (owner), any provider call, the backend. Not checked: that a client disconnect right after `done` leaves the stored answer as `answered` (the contract implies it); the owner can see it in the history after a probe run.
 
+#### 6b-4 build record (2026-11-30, not committed)
+
+UI labels in English and Marathi, a language preference and Devanagari typography. No chat screen, no backend change, no dependency, `src/api/client.ts` untouched.
+
+**Marathi flag (owner decision 1).** `VITE_CHAT_MARATHI_UI`, read by `features/chat/i18n/marathiFlag.ts` on every call. Default: on in `npm run dev`, off in `npm run build`. An explicit `true` or `false` wins; any other value is ignored. Turn it on in a production build only after sign-off: `VITE_CHAT_MARATHI_UI=true npm run build`. Off means: the switch is hidden, the stored choice is ignored, and every frontend-authored text (labels and the Marathi rows of `chatErrorTexts.ts`) is English, even for a Marathi question. Server texts are never touched. `MARATHI_NEEDS_NATIVE_REVIEW` in `chatErrorTexts.ts` is unchanged.
+
+**Files** (all in `features/chat/` unless noted). `i18n/labelKeys.ts` (ONE key list with a where-used note per key; `LabelTable = Record<LabelKey, string>`), `en.ts`, `mr.ts` (both typed `LabelTable`, so a missing or extra key does not compile), `language.ts` (`langAttr`, `pickTextLanguage`, `defaultLanguageFromNavigator`), `format.ts` (`fillSlots`, `translate`, `pickErrorText`), `languagePreference.ts` (the only file that touches storage; injected storage object; one key `chat_ui_language`; only `"en"` or `"mr"`), `languageStore.ts` and `useChatLabels.ts` (a small store through `useSyncExternalStore`, no provider), `components/LanguageSwitch.tsx`, `lab/ChatLabPage.tsx`; `scripts/print_chat_labels.ts` (the only writer) with `print_chat_labels_lib.ts`; `npm run chat:labels`. Edited: `App.tsx` (route behind `import.meta.env.DEV ? React.lazy(...) : null`), `styles/theme.css` (typography, at the end), `package.json`, `__tests__/source_guard.test.ts`.
+
+**Decisions.** `{n}` is the only slot; a missing or non-finite value shows `…`. `"hi"` renders with `lang="hi"` and English labels; `"unknown"` or anything else omits `lang`. Typography: `font-family` and `line-height: 1.7` sit in the base layer (a `font-mono` utility on one element still wins); `letter-spacing: normal`, `text-transform: none` and `overflow-wrap: anywhere` sit outside any layer so they also beat `tracking-*` and `uppercase`. The source guard now allows `localStorage` and `getItem`/`setItem` only in `i18n/languagePreference.ts`, only with `LANGUAGE_STORAGE_KEY`, and that constant must equal `"chat_ui_language"` exactly; `sessionStorage` stays banned everywhere; every other ban is unchanged. Three self-tests (other file, other key, constant changed).
+
+**Tests.** `npm test` 562 pass (new: `i18n_labels`, `i18n_language`, `language_preference`, `chat_lab_build` which runs a real production `vite build` into a temp folder, `scripts/__tests__/print_chat_labels`, and the guard self-tests); `npm run test:components` 23 files, 414 pass (new: `i18n_hook`, `language_switch`, `chat_lab_page`; each spies on the console and fails if anything logs). Lint, typecheck and build clean; no trace of the lab in `dist`.
+
+**Break and restore** (SHA-256 of every touched file before and after; all identical): 26 mutations, all caught. Missing key in mr (runtime and types) and in en (types); Marathi slot dropped (label and error text); flag ignored in five places (flag function, `translate`, error text, store, switch); storage value not validated on read and on write; storage written in another file, through an injected object in another file, and a second key in the storage file; guard widened to every key and to every file; `lang="unknown"`; lab registered unconditionally, with the condition inverted, and imported statically; review table without the error rows and without pipe escaping; `pickTextLanguage` ignoring the flag; a throwing slot fallback; `console.log` in the hook. Note: the runner's output decoding raised cp1252 errors in its reader threads (Devanagari output); the exit codes were not affected.
+
+**Marathi review.** Print the table with `npm run --silent chat:labels > labels.md`. Wording that may need the reviewer: "चॅट" (kept, as in the error texts), "स्लाइड", "लोड होत आहे…".
+
+**Open question for the owner.** A login on a phone through the Vite dev server does not resolve a tenant (see `docs/dev-e2e-chat.md`, section 10); the lab itself needs none.
+
 ---
 
 ## 13. Risks and failure modes
