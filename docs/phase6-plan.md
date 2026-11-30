@@ -1555,6 +1555,60 @@ UI labels in English and Marathi, a language preference and Devanagari typograph
 
 **Open question for the owner.** A login on a phone through the Vite dev server does not resolve a tenant (see `docs/dev-e2e-chat.md`, section 10); the lab itself needs none.
 
+#### 6b-5a build record (2026-11-30, not committed)
+
+A safe parser for model answers: a markdown subset and maths to a plain data tree. Pure TypeScript in `frontend/src/features/chat/markdown/`: no React, no DOM, no dependency, no backend change; `src/api/client.ts` and the 6b-4 i18n files are untouched. Nothing renders it yet (that is 6b-5b).
+
+**Files.** `ast.ts` (the closed node union, the caps, `assertAstShape`, `countNodes`, `treeDepth`), `parse.ts` (`parseAnswer`; `parseAnswerDetailed(text, limits)` returns the tree plus stats and is what the tests use), `blocks.ts`, `inline.ts`, `chars.ts`, `ctx.ts`, `plainText.ts` (`toPlainText`). Tests in `__tests__/`: `markdown_corpus`, `markdown_totality`, `markdown_linear`, `markdown_caps`, `markdown_rules`, `markdown_shape_validator`, plus the extended `source_guard`; data in `__tests__/fixtures/markdownCorpus.ts` (303 labelled samples and 75 pathological generators, each tried at 8,000 and 100,000 characters) and `markdownHelpers.ts`. All seven test files are in the `npm test` list.
+
+**The tree.** Block nodes: `paragraph`, `heading` (level 1 to 3), `codeBlock` (text, `open`), `list` (`ordered`, `start`), `listItem`, `blockquote`, `divider`. Inline nodes: `text`, `code`, `math` (raw TeX, `display`), `cite` (number 1 to 99), `br`, `strong`, `em`. A node holds only `type`, `text`, `children` and those small values. `assertAstShape` rejects an unknown node type, an unknown or missing key, a wrong field type, a number out of range, a node of the wrong kind for its parent, a getter, a class instance, a control or bidi character in any string, more than 5,000 nodes and more than 8 nested containers. There is no field for an address, a style, a class, an id or a map, and no HTML node type.
+
+**Decision list (what was built).**
+1. Own parser, no markdown or sanitiser library, no dependency.
+2. `[text](target)` becomes its text; the target (up to 2,048 characters, parentheses balanced, spaces and line breaks allowed inside) is dropped and never stored. `![alt](target)` becomes its alt text (an empty alt gives nothing). A target over 2,048 characters, or one that never closes, makes no link and stays literal text (so it is visible text, never a link). Link texts nest 6 deep; a seventh level stays literal. `<https://...>`, bare URLs and `www.` stay text. Reference links, reference images and `[x]: url` lines are not supported and stay literal text. `[S1](url)` is a link whose text is `S1` (no cite node).
+3. Raw HTML is plain text, character for character; there is no HTML node. `<script>`, `<img onerror>` and so on end up in a `text` node.
+4. Maths: `\( ... \)` inline, `\[ ... \]` and `$$ ... $$` display, single `$ ... $` inline by the pandoc rule (opening `$` not followed by white space; closing `$` not preceded by white space and not followed by a digit, ASCII or Devanagari; no other unescaped `$` between them). Source cap: 300 characters for `\(` and `$`, 1,000 for `\[` and `$$`, counted on the TeX between the delimiters. Over the cap, unclosed, empty or only white space: literal text. The source is kept raw (no trimming). The inside of math is never read, so math never nests and `[S1]`, `*` or `_` inside it stay source text. `\$` is a literal dollar. A closer that would pass the end of a link text does not count.
+5. Citations: `[S1]` to `[S99]`, exactly (no leading zero, ASCII digits, upper case `S`, no spaces, one number) become `cite`. Anything else in brackets stays text. Inside code, a code fence or math they stay text; inside bold, italic, a heading, a list, a quote and link text they are cite nodes.
+6. Supported subset: paragraphs; ATX headings (level 1 to 3, deeper become 3, seven hashes or an empty heading are plain text); bold and italic with `*` and `_` (`_` does not open or close inside a word); inline code (any backtick run length); fenced code with backticks or tildes (an unclosed fence is an open block, `open: true`; the info string is dropped); ordered (`1.` or `1)`, ASCII digits, start 0 to 9,999) and unordered (`-`, `*`, `+`) lists; blockquotes; hard line breaks (two trailing spaces or a trailing backslash); a divider (`---`, `***`, `___`, spaced forms). A soft line break stays as `\n` inside a text node. Not supported, kept as paragraph text: tables, footnotes, definition lists, HTML blocks, indented code, setext headings (`Title` and `====` are two lines of text; `-----` under a line is a divider), task-list boxes, strikethrough, Devanagari digits as list markers.
+7. Streaming: an unclosed `**`, `*`, `_`, backtick, `\(`, `\[`, `$$`, `$`, link or image stays literal until it closes. A closing run shorter than its opening run does not close it (`**x*` stays text while the second star is still on its way). An unclosed fence is an open code block. A list marker can interrupt a paragraph only when it has text and, for numbers, is `1.`; `2024. text` stays text.
+8. Characters: C0 controls except tab, line feed and carriage return, DEL, C1 controls and the bidi embedding, override and isolate controls (U+202A to U+202E, U+2066 to U+2069) are removed before parsing; the validator rejects them in any string. Zero-width characters, ZWJ, ZWNJ, LRM, RLM, combining marks and every other character pass byte for byte: no normalisation, no trimming inside words. ZWJ and ZWNJ count as word characters, not white space, so a marker right after one still closes.
+9. Never throws: any input type gives a tree. A last-resort net turns the whole answer into one plain paragraph if the parser ever threw (a test fails when the net is used, so a real throw cannot hide behind it).
+10. Everything is linear. Each search for a closing delimiter remembers its last answer, brackets and parentheses are matched once per paragraph, backtick runs are indexed once, and a flood of quote or list markers on one line is stripped without slicing in a loop.
+
+**Caps.**
+
+| Cap | Number | What happens over it |
+|---|---|---|
+| Input | 20,000 characters (server cap is 8,000) | The rest is one plain paragraph with one text node; never cuts a surrogate pair |
+| Nodes | 5,000 | The finished blocks that leave room are kept; the rest of the answer is one plain paragraph |
+| Tree depth | 8 nested containers (blockquote, list, listItem, paragraph, heading, strong, em) | A quote or list that would not fit is flattened; emphasis that would be the ninth level stays literal |
+| Inline math | 300 characters | Literal text |
+| Display math | 1,000 characters | Literal text |
+| List depth | 3 | A fourth level becomes an item of the third list; markers are dropped, text is kept |
+| Quote depth | 2 | A third level joins the second; markers are dropped, text is kept |
+| Heading level | 3 | 4 to 6 become 3 |
+| List start | 9,999 | Clamped |
+| Link target | 2,048 | Not a link; literal text |
+| Link nesting | 6 | Literal text |
+
+**Measured.**
+- Streaming stability: for the 13 ordinary answers (English and Marathi), the number of top-level blocks never dropped when one character was added (worst case 0; the test limit is 1). Every prefix of all 299 corpus samples under 2,000 characters gives a valid tree.
+- Linear time, step counter (caps lifted, 8,000 against 64,000 characters, 75 generators): worst ratio 8.01 (path-image-deep) (an exactly linear parser gives 8; the test limit is 12). Wall clock, best of three, 8x input: worst ratio between 8 and 15 over three runs (limit 40). Every sample at 8,000 and 100,000 characters stays under 3 s with the default caps. A wall-clock test found one quadratic bug that the step counter missed (a native `includes("](")` run once per `[`); it is fixed and the second signal stays.
+- Tests: 120 new tests in the `npm test` run (all pass).
+
+**Break and restore** (SHA-256 of the file before and after every run, all identical): 82 mutations, 80 caught by a named test, 2 survived and are equivalent (see below). The brief's list, all caught: a link target let into the tree (B01), an image target rendered (B02), raw HTML as a tag node (B03, shape test), math with children (B04, shape test), the math cap ignored (B05, B05b), the single-dollar rule dropped in three places (B06a to c, the currency tables), a cite inside code and inside math (B07a, B07b), the node cap removed (B08), the depth cap removed for inline nesting, lists and quotes (B09a to c), an unclosed bold made bold (B10), the parser throwing on one corpus input inside and outside the last-resort net (B11a, B11b: the first is only visible through `stats.crashed`), a quadratic rescan in four places (B12a to d; B12c does not count steps and is caught only by the wall-clock test), ZWJ stripped (B13), and `assertAstShape` accepting an unknown key (B14). 62 more mutations cover caps, clamps, the surrogate-safe cut, control characters, escapes, the underscore and closer rules, plain text, hard breaks, CRLF, fences, lazy lines, the nine source-guard bans and twelve validator checks. The two survivors, B14x and B14y, each remove only one of two overlapping unknown-key checks in the validator; the other check still rejects the key, and removing both (B14) is caught. A first run caught 73 of 82; the misses showed real gaps and were closed with new tests: the quote depth budget, the quote flatten, `_` inside words, the link nesting cap (plus a new deep-link generator), and a side-effect `import "react"` that the guard missed. One mutation was dead code and was dropped.
+
+**Found and fixed on the way.** Raw bidi and zero-width characters had been written into three source and test files by the editing tool (a written escape sequence became the real character). The source guard now fails on any raw invisible character in `markdown/` and in the markdown test files, so tests write them as escapes. `package.json` and test files were briefly rewritten with CRLF line endings; restored to LF.
+
+**Requirements for 6b-5b (the renderer).**
+- Render every `text`, `code`, `codeBlock` and `math` string as a React text child, never as HTML. Soft line breaks are `\n` inside text nodes: use `white-space: pre-wrap` (or convert them); `br` is a hard break.
+- `math.text` is raw, untrusted TeX. Decide the engine in the spike; no `innerHTML`; a render error falls back to the literal TeX with the delimiters and logs nothing. `display` is a hint for block or inline layout.
+- A `cite` is only a number: link it to a source only when `citations` has that label; otherwise show `[S{n}]` as plain text.
+- `codeBlock.open` is true while the closing fence has not arrived: show it as code, without a "done" look.
+- A paragraph that comes from the tail (input over 20,000 characters, or node overflow) is an ordinary paragraph with one text node; the renderer cannot tell it apart and does not need to.
+- Use `toPlainText` for copy, `aria` labels and history previews. Parse at most once per animation frame; the 8 nesting levels and 5,000 nodes bound the render cost.
+- Keep the `lang` attribute on the message container (6b-4); the parser does not touch language.
+
 ---
 
 ## 13. Risks and failure modes
