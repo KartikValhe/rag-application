@@ -83,22 +83,36 @@ apiClient.interceptors.request.use((config: InternalAxiosRequestConfig) => {
   return config;
 });
 
-// Refresh token concurrency queue
-let isRefreshing = false;
-let failedQueue: Array<{
-  resolve: (token: string) => void;
-  reject: (error: unknown) => void;
-}> = [];
+// Single-flight access-token refresh. Shared by the axios 401 interceptor below and by the stream client (fetch).
+// - Concurrent callers share one in-flight POST /auth/refresh and all get the same result.
+// - Success: stores the new access token and resolves with it.
+// - Failure: clears the access token once (the session is over; AuthContext reads the token to decide if the user is logged in),
+//   then every caller gets the same rejection. Nothing is retried here, and the logout endpoint is not called.
+// - The rejection is the raw axios error. It carries the request headers (including the old Bearer token),
+//   so callers must convert it and never log it or show its text.
+let refreshInFlight: Promise<string> | null = null;
 
-const processQueue = (error: unknown, token: string | null = null) => {
-  failedQueue.forEach((prom) => {
-    if (error) {
-      prom.reject(error);
-    } else if (token) {
-      prom.resolve(token);
-    }
-  });
-  failedQueue = [];
+export const refreshAccessToken = (): Promise<string> => {
+  if (!refreshInFlight) {
+    refreshInFlight = apiClient
+      .post<{ access_token: string }>("/auth/refresh")
+      .then((response) => {
+        const newToken = response.data?.access_token;
+        if (typeof newToken !== "string" || newToken === "") {
+          throw new Error("Token refresh returned no access token");
+        }
+        setAccessToken(newToken);
+        return newToken;
+      })
+      .catch((refreshErr: unknown) => {
+        setAccessToken(null);
+        throw refreshErr;
+      })
+      .finally(() => {
+        refreshInFlight = null;
+      });
+  }
+  return refreshInFlight;
 };
 
 // Response interceptor: auto-refresh access token on 401
@@ -127,35 +141,13 @@ apiClient.interceptors.response.use(
       return Promise.reject(error);
     }
 
-    if (isRefreshing) {
-      return new Promise<string>((resolve, reject) => {
-        failedQueue.push({ resolve, reject });
-      })
-        .then((token) => {
-          originalRequest.headers.set("Authorization", `Bearer ${token}`);
-          return apiClient(originalRequest);
-        })
-        .catch((err) => Promise.reject(err));
+    // Only the request that starts a refresh is flagged as retried (as before the extraction).
+    if (!refreshInFlight) {
+      originalRequest._retry = true;
     }
-
-    originalRequest._retry = true;
-    isRefreshing = true;
-
-    try {
-      const response = await apiClient.post<{ access_token: string }>("/auth/refresh");
-      const newToken = response.data.access_token;
-      setAccessToken(newToken);
-      processQueue(null, newToken);
-      originalRequest.headers.set("Authorization", `Bearer ${newToken}`);
-      return apiClient(originalRequest);
-    } catch (refreshErr) {
-      processQueue(refreshErr, null);
-      setAccessToken(null);
-      // Let AuthContext handle redirecting to login
-      return Promise.reject(refreshErr);
-    } finally {
-      isRefreshing = false;
-    }
+    const newToken = await refreshAccessToken();
+    originalRequest.headers.set("Authorization", `Bearer ${newToken}`);
+    return apiClient(originalRequest);
   }
 );
 

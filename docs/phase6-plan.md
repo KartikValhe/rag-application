@@ -1455,6 +1455,43 @@ Backlog entries from the report: B116 (G2), B117 (G5), B118 (G8), B119 (G10), B1
 
 Pure core in `frontend/src/features/chat/`: `sse/parseSse.ts` (incremental parser), `api/chatSchemas.ts` (Zod, validator that never logs), `turn/reducer.ts` + `turn/types.ts` + `turn/sseToAction.ts`, tests in `__tests__/`, a guard that every `*.test.ts` under `src` is in the `npm test` list (`src/__tests__/test_list_guard.test.ts`), and a source guard for `features/chat`. No UI, no network, no backend change.
 
+
+#### Requirements for later 6b steps (added in 6b-3a, 2026-11-30)
+
+- **6b-6:** every chat query and mutation converts errors through the chat error mapper BEFORE they reach React state, the error boundary or any log, because an `AxiosError` carries the student's question in `config.data`. A canary test proves the question never appears in the DOM, the console or the boundary.
+- **6b-7 and 6b-9:** texts for stream error codes come from our own table, in the turn's language (`meta.language`) when it is `en` or `mr`, otherwise in the UI language. The server's `error.message` is ignored.
+- **6b-6:** a conversation row with `subject` null (allowed by the contract, never created by v1) is shown read-only as "All subjects". The list schema accepts it.
+- **Marathi review:** the owner does the first pass with the review table from 6b-4. A second reviewer (a Marathi teacher) signs off before real students see Marathi.
+- **6b-3b (from this step):** `refreshAccessToken()` rejects with the raw axios error, which carries the request headers (the old Bearer token). The stream client converts it to its own error and never logs or shows it. On rejection the access token is already cleared; the stream client must not call the logout endpoint or clear it a second time.
+
+#### 6b-3a build record (2026-11-30, not committed)
+
+Extracted the single-flight token refresh from the axios response interceptor into an exported `refreshAccessToken()` in `frontend/src/api/client.ts` (same file, no new module). Diff to `client.ts`: 36 insertions, 44 deletions (7 of the added lines are the comment block). No other source file changed. No dependency, auth hook, token storage or endpoint changed.
+
+**Contract of `refreshAccessToken(): Promise<string>`**
+- Concurrent callers share one in-flight `POST /auth/refresh` (the same request the interceptor made: old Bearer, `X-Tenant-Slug`, cookies) and all get the same result. The shared promise is cleared when the flight settles, so a later call starts a new refresh.
+- Success: stores the new access token (same `setAccessToken`) and resolves with it.
+- Failure: clears the access token once per flight (not once per waiting caller), then every caller receives the same rejection. Nothing is retried and no logout request is sent.
+- The rejection is the raw axios error, as the interceptor passed on before. A 200 reply without a usable `access_token` is now also a failure (see below).
+- The interceptor calls it. Conditions, the single retry, the headers and the excluded auth routes are unchanged.
+
+**Tests** (Vitest, because `client.ts` needs `import.meta.env`, `window` and `sessionStorage`, which `node --test` cannot give it; the files are `.test.tsx` only because `vitest.config.ts` includes `src/**/*.test.tsx`; transport is a scripted fake axios adapter, no network):
+- `src/api/__tests__/clientRefreshCharacterisation.test.tsx`: 29 tests of the interceptor, written first and run on the UNCHANGED `client.ts` (SHA-256 `235b75f7...`): 29 passed. After the refactor the same file passes unchanged (the only edit after that was a loop cap in one test so a broken interceptor fails instead of looping; it was re-run on the original `client.ts`: 29 passed).
+- `src/api/__tests__/refreshAccessToken.test.tsx`: 21 tests of the exported function (single flight, shared failure, clear-once, restart after settle, malformed 200, no token in messages, no console output, sharing with the interceptor in both orders).
+- Both files fail any test that prints to the console.
+
+**Break and restore** (SHA-256 of `client.ts` checked before and after each run; final `c0bed381...`): all 12 mutations are caught: no single flight (9 failed), shared promise never cleared (7), logout once per waiting caller (1), interceptor no longer retries (11), interceptor refreshes the refresh endpoint (21), old token in an error message (14), new token printed with `console.log` (19), failure does not clear the token (12), success does not store the token (14), starter not flagged as retried (1), malformed 200 accepted (4), refresh error replaced by a new Error (8).
+
+**Checks** (from `frontend/`): `npm run lint` clean; `npm test` 409 pass, 0 fail; `npm run test:components` 19 files, 390 pass; `npm run typecheck` clean; `npm run build` OK. No `.test.ts` file was added, so the `package.json` list is unchanged.
+
+**Behaviour found in `client.ts` that surprised us (kept as is, except the first)**
+1. There is no logout call in `client.ts`. "Logs out" today means `setAccessToken(null)`; `AuthContext` only notices when it next renders (`isAuthenticated` reads the token). `authApi.logout()` is not called.
+2. Deliberate edge change: a 200 refresh reply with no usable `access_token` used to retry with `Bearer undefined` and leave queued requests hanging forever. It is now a failure for everyone.
+3. Only the request that starts a refresh gets `_retry = true`. A request that waited for it is retried unflagged, so a second 401 on its retry starts one more refresh (pinned by a test).
+4. A 401 on a `/platform` URL refreshes the tenant token, and the retry falls back to that tenant token when no platform token is stored (from reading the code, not tested).
+5. The refresh request carries the old (expired) Bearer token, and the rejected error holds it in `config.headers`.
+6. `AuthContext` boot (`authApi.refresh()`) does not go through the single flight.
+
 ---
 
 ## 13. Risks and failure modes
