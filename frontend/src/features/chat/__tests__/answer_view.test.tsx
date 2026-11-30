@@ -2,7 +2,7 @@
 // fixed allowlist of tags and attributes. No test prints sample text; failures name the sample id and the rule.
 import React from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, render } from "@testing-library/react";
+import { cleanup, render, waitFor } from "@testing-library/react";
 import { AnswerView, type AnswerViewProps } from "../render/AnswerView";
 import { ANSWER_CLASS_TOKENS } from "../render/answerStyles";
 import { blockSignature } from "../render/blockSignature";
@@ -23,6 +23,17 @@ const BIDI_CODES = [0x202a, 0x202b, 0x202c, 0x202d, 0x202e, 0x2066, 0x2067, 0x20
 
 const ALLOWED_TAGS = new Set(["p", "h3", "h4", "h5", "strong", "em", "code", "pre", "ul", "ol", "li", "blockquote", "br", "hr", "span", "div"]);
 const ALLOWED_ATTRS = new Set(["lang", "start", "tabindex", "aria-label", "data-math", "class"]);
+// Step 6b-5c: MathML is allowed only inside the maths wrapper, under one math element. These are literal copies of the reviewed lists in
+// math/allowlist.ts: widening the code needs a deliberate edit here too.
+const MATHML_NS = "http://www.w3.org/1998/Math/MathML";
+const MATHML_TAGS = new Set([
+  "math", "mrow", "mi", "mn", "mo", "mtext", "mspace", "mfrac", "msqrt", "mroot", "msup", "msub", "msubsup", "mover", "munder", "munderover",
+  "mtable", "mtr", "mtd", "mstyle", "menclose", "mpadded", "mphantom",
+]);
+const MATHML_ATTRS = new Set([
+  "display", "displaystyle", "scriptlevel", "mathvariant", "form", "fence", "stretchy", "separator", "movablelimits", "symmetric", "accent", "accentunder",
+  "lspace", "rspace", "width", "height", "depth", "voffset", "minsize", "maxsize", "linethickness", "notation", "class",
+]);
 const CODE_LABELS = new Set([en["aria.code"], mr["aria.code"]]);
 const LANGS = ["en", "mr", "hi", "unknown", undefined] as const;
 
@@ -82,6 +93,17 @@ function audit(root: Element): string[] {
   const problems: string[] = [];
   for (const el of allElements(root)) {
     const tag = el.tagName.toLowerCase();
+    if (el.namespaceURI === MATHML_NS) {
+      if (!MATHML_TAGS.has(tag)) problems.push(`mathml-tag:${tag}`);
+      const wrapper = el.closest('span[data-math="plugin"]');
+      if (wrapper === null) problems.push("mathml-outside-wrapper");
+      if (tag === "math" ? el.parentElement !== wrapper : el.closest("math") === null) problems.push("mathml-not-under-math");
+      for (const attr of Array.from(el.attributes)) {
+        if (!MATHML_ATTRS.has(attr.name)) problems.push(`mathml-attr:${attr.name}`);
+        if (attr.name === "class" && !/^cm-[a-z0-9-]+( cm-[a-z0-9-]+)*$/.test(attr.value)) problems.push("mathml-class-value");
+      }
+      continue;
+    }
     if (!ALLOWED_TAGS.has(tag)) problems.push(`tag:${tag}`);
     if (tag === "div" && el !== root) problems.push("div-not-root");
     if (tag === "span" && !el.hasAttribute("class")) {
@@ -645,5 +667,70 @@ describe("memoisation per block", () => {
     const x = parseAnswer("a **b**\n\nc").children[0];
     const y = parseAnswer("a **b**\n\nd\n\ne").children[0];
     expect(blockSignature(x)).toBe(blockSignature(y));
+  });
+});
+
+// ---- step 6b-5c: the maths plug-in inside the answer renderer's allowlist -------------------------------------------------------
+
+describe("j) MathML is allowed only inside the maths wrapper", () => {
+  async function primedRenderer() {
+    const { createMathRenderer } = await import("../math/mathRenderer");
+    const temml = (await import("temml")).default;
+    const renderMath = createMathRenderer({ loadLibrary: () => Promise.resolve(temml as never), supportsMathML: () => true });
+    const probe = render(<AnswerView text={"\\( x \\)"} renderMath={renderMath} />);
+    await waitFor(() => expect(probe.container.querySelector("math")).not.toBeNull());
+    probe.unmount();
+    return renderMath;
+  }
+
+  it("every sample of the answer corpus, drawn with the real maths plug-in, passes the same audit (MathML only under the wrapper)", async () => {
+    const renderMath = await primedRenderer();
+    const failures: string[] = [];
+    let withMath = 0;
+    STATIC_SAMPLES.forEach((sample, index) => {
+      const { root, unmount } = mount({ text: sample.text, language: LANGS[index % LANGS.length], renderMath });
+      if (root.querySelector("math")) withMath += 1;
+      for (const p of audit(root)) failures.push(`${sample.id}: ${p}`);
+      if (root.querySelectorAll(HOSTILE_SELECTOR).length > 0) failures.push(`${sample.id}: hostile element`);
+      unmount();
+    });
+    expect(failures).toEqual([]);
+    expect(withMath).toBeGreaterThan(5);
+  });
+
+  it("the audit is not vacuous for MathML: a stray math element, an unlisted element, an unlisted attribute and a bad class are all reported", () => {
+    const wrap = (html: string) => {
+      const host = document.createElement("div");
+      host.innerHTML = html;
+      return host;
+    };
+    expect(audit(wrap("<math><mi>x</mi></math>"))).toEqual(expect.arrayContaining(["mathml-outside-wrapper"]));
+    expect(audit(wrap('<span data-math="plugin"><p><math><mi>x</mi></math></p></span>'))).toEqual(expect.arrayContaining(["mathml-not-under-math"]));
+    // a stray mi after the math element is parsed as an HTML element, which the HTML allowlist refuses
+    expect(audit(wrap('<span data-math="plugin"><math><mi>x</mi></math><mi>y</mi></span>'))).toEqual(expect.arrayContaining(["tag:mi"]));
+    expect(audit(wrap('<span data-math="plugin"><math><annotation>x</annotation></math></span>'))).toEqual(expect.arrayContaining(["mathml-tag:annotation"]));
+    expect(audit(wrap('<span data-math="plugin"><math><mi mathcolor="red">x</mi></math></span>'))).toEqual(expect.arrayContaining(["mathml-attr:mathcolor"]));
+    expect(audit(wrap('<span data-math="plugin"><math><mi onclick="x">x</mi></math></span>'))).toEqual(expect.arrayContaining(["mathml-attr:onclick"]));
+    expect(audit(wrap('<span data-math="plugin"><math><mi style="color:red">x</mi></math></span>'))).toEqual(expect.arrayContaining(["mathml-attr:style"]));
+    expect(audit(wrap('<span data-math="plugin"><math><mi class="evil">x</mi></math></span>'))).toEqual(expect.arrayContaining(["mathml-class-value"]));
+    expect(audit(wrap('<span data-math="plugin"><math class="cm-root"><mi>x</mi></math></span>')).filter((p) => p.startsWith("mathml"))).toEqual([]);
+  });
+
+  it("the HTML allowlist is untouched: an HTML element that is not on the 6b-5b list is still reported, inside the wrapper too", () => {
+    const host = document.createElement("div");
+    host.innerHTML = '<span data-math="plugin"><math><mi>x</mi></math><a href="x">y</a></span>';
+    expect(audit(host)).toEqual(expect.arrayContaining(["tag:a", "attr:href"]));
+  });
+
+  it("the wrapper attributes do not depend on the formula, with the real plug-in either", async () => {
+    const renderMath = await primedRenderer();
+    const hostile = 'x" onmouseover="alert(1)" class="evil" data-math="fallback" <b>';
+    const a = mount({ text: `\\( ${hostile} \\)`, renderMath });
+    const b = mount({ text: "\\( x \\)", renderMath });
+    const attrs = (el: Element) => Array.from(el.attributes).map((x) => `${x.name}=${x.value}`).sort();
+    const wa = a.root.querySelector('[data-math="plugin"]');
+    const wb = b.root.querySelector('[data-math="plugin"]');
+    if (wa && wb) expect(attrs(wa)).toEqual(attrs(wb));
+    expect(a.root.querySelectorAll("[onmouseover]").length).toBe(0);
   });
 });

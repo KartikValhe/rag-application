@@ -1,0 +1,138 @@
+/*
+ * Styles for the maths renderer (step 6b-5c). Loaded together with the library, when the first formula appears.
+ *
+ * Temml's own stylesheet is not used (it brings a font file and image references). The class names below are ours: allowlist.ts maps
+ * the few class names and inline style declarations that Temml writes onto these, so no style or class value is ever copied from
+ * data. The rules are adapted from Temml's stylesheet (MIT licence): italic-correction padding, accent offsets for WebKit and
+ * Chromium, array cell alignment, and the top and bottom lines of \overline and \underline for browsers without menclose.
+ *
+ * No font is downloaded: the math font stack lists fonts that ship with the system, then the generic "math" family.
+ */
+
+.cm-root {
+  font-family: "Cambria Math", "STIX Two Math", "Latin Modern Math", "Noto Sans Math", math;
+  font-style: normal;
+  font-weight: normal;
+  line-height: normal;
+  letter-spacing: normal;
+  text-indent: 0;
+  text-transform: none;
+  word-wrap: normal;
+  white-space: normal;
+  direction: ltr;
+  /* Keeps the dot on i and j in Firefox. */
+  font-feature-settings: "dtls" off;
+}
+
+/* Display maths: block level and centred. Firefox and Safari need display: block spelled out. */
+.cm-root[display="block"] {
+  display: block;
+  width: 100%;
+  text-align: center;
+}
+
+/* Marathi and other Devanagari text inside \text{...}: the typography of step 6b-4 (see theme.css) must reach the math element. */
+.cm-root mtext:lang(mr) {
+  font-family: "Noto Sans Devanagari", "Nirmala UI", "Mangal", "Kohinoor Devanagari", system-ui, sans-serif;
+  line-height: 1.7;
+  letter-spacing: normal;
+  text-transform: none;
+}
+
+.cm-root * {
+  border-color: currentColor;
+}
+
+/* math-depth: Temml sets it inline on some tokens; the class sets the same value. */
+.cm-d0 { math-depth: 0; }
+.cm-d1 { math-depth: 1; }
+.cm-d2 { math-depth: 2; }
+.cm-d3 { math-depth: 3; }
+
+/* Padding of a table cell: the two sides, in four fixed sizes (none, half an em, one em, two em). */
+.cm-pl-0 { padding-left: 0; }
+.cm-pl-h { padding-left: 0.5em; }
+.cm-pl-1 { padding-left: 1em; }
+.cm-pl-2 { padding-left: 2em; }
+.cm-pr-0 { padding-right: 0; }
+.cm-pr-h { padding-right: 0.5em; }
+.cm-pr-1 { padding-right: 1em; }
+.cm-pr-2 { padding-right: 2em; }
+
+/* Array cell alignment in Firefox and WebKit. */
+.cm-left { text-align: left; }
+.cm-right { text-align: right; }
+
+/* Row spacing of aligned and cases environments. */
+mtable.cm-jot > mtr > mtd {
+  padding-top: 0.7ex;
+  padding-bottom: 0.7ex;
+}
+mtable.cm-small mtd {
+  padding-top: 0.35ex;
+  padding-bottom: 0.35ex;
+}
+
+/* Italic correction on superscripts in Chromium and WebKit (Firefox does it itself). */
+@supports (not (-moz-appearance: none)) {
+  .cm-pad-1 { padding-left: 0.05em; }
+  .cm-pad-2 { padding-left: 0.1em; }
+  .cm-pad-3 { padding-left: 0.15em; }
+}
+
+/* Cramped superscripts in WebKit. */
+.cm-root mfrac > :nth-child(2),
+.cm-root msqrt,
+.cm-root mover > :first-child {
+  math-shift: compact;
+}
+
+/* Accents in Firefox: \vec without italic correction. */
+@supports (-moz-appearance: none) {
+  .cm-vec { transform: scale(0.75); }
+}
+
+/* Accents in WebKit: lower by the x-height and correct the italic offset. */
+@supports (-webkit-backdrop-filter: blur(1px)) {
+  .cm-wbk-acc { transform: translate(0em, 0.431em); }
+  .cm-wbk-sml { transform: translate(0.07em, 0); }
+  .cm-wbk-sml-acc { transform: translate(0.07em, 0.431em); }
+  .cm-wbk-sml-vec { transform: scale(0.75) translate(0.07em, 0); }
+  .cm-wbk-med { transform: translate(0.14em, 0); }
+  .cm-wbk-med-acc { transform: translate(0.14em, 0.431em); }
+  .cm-wbk-med-vec { transform: scale(0.75) translate(0.14em, 0); }
+  .cm-wbk-lrg { transform: translate(0.21em, 0); }
+  .cm-wbk-lrg-acc { transform: translate(0.21em, 0.431em); }
+  .cm-wbk-lrg-vec { transform: scale(0.75) translate(0.21em, 0); }
+}
+
+/* Chromium only (not WebKit, not Firefox): the italic offset of accents, and the lines of \overline and \underline. */
+@supports (not (-webkit-backdrop-filter: blur(1px))) and (not (-moz-appearance: none)) {
+  .cm-chr-sml { transform: translate(0.07em, 0); }
+  .cm-chr-sml-vec { transform: scale(0.75) translate(0.07em, 0); }
+  .cm-chr-med { transform: translate(0.14em, 0); }
+  .cm-chr-med-vec { transform: scale(0.75) translate(0.14em, 0); }
+  .cm-chr-lrg { transform: translate(0.21em, 0); }
+  .cm-chr-lrg-vec { transform: scale(0.75) translate(0.21em, 0); }
+  .cm-root menclose {
+    position: relative;
+    padding: 0.5ex 0ex;
+  }
+  .cm-overline {
+    padding: 0.1em 0 0 0;
+    border-top: 0.065em solid;
+  }
+  .cm-underline {
+    padding: 0 0 0.1em 0;
+    border-bottom: 0.065em solid;
+  }
+}
+
+/* Stretch \widehat and \widetilde. */
+.cm-hat-1 { transform: scale(1.9, 1); }
+.cm-hat-2 { transform: scale(3.9, 1); }
+.cm-hat-3 { transform: scale(5.8, 1); }
+.cm-hat-4 { transform: scale(7.8, 1); }
+.cm-tilde-2 { transform: scale(2, 1.1); }
+.cm-tilde-3 { transform: scale(3, 1.1); }
+.cm-tilde-4 { transform: scale(4, 1.1); }

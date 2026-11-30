@@ -1,5 +1,6 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import { AnswerView } from "../render/AnswerView";
+import { createMathRenderer } from "../math/mathRenderer.tsx";
 import { ANSWER_LAB_SAMPLES, ANSWER_LAB_SAMPLES_MARKER, SPEED_MS, type Speed } from "./answerSamples";
 
 // DEVELOPMENT-ONLY section of the render lab: the answer renderer on samples, on pasted text and on a stream (step 6b-5b).
@@ -14,6 +15,8 @@ const FIELD = "min-h-[44px] w-full rounded-md border border-border bg-surface px
 const BUTTON = "min-h-[44px] rounded-md border border-border px-4 text-sm font-medium focus:outline-none focus-visible:ring-2 focus-visible:ring-primary";
 
 const AnswerRenderingLab: React.FC = () => {
+  // One maths renderer for this section: stable between renders, so finished blocks stay memoised while a stream grows.
+  const renderMath = useMemo(() => createMathRenderer(), []);
   const first = ANSWER_LAB_SAMPLES[0];
   const [sampleId, setSampleId] = useState(first.id);
   const [text, setText] = useState(first.text);
@@ -58,7 +61,7 @@ const AnswerRenderingLab: React.FC = () => {
     <section data-lab-section={ANSWER_RENDERING_LAB_MARKER} data-lab-samples={ANSWER_LAB_SAMPLES_MARKER} className="mb-8 rounded-lg border border-border bg-surface-card p-4">
       <h2 className="mb-3 text-lg font-semibold text-text">Answer rendering</h2>
       <p className="mb-4 text-sm text-text-muted">
-        The answer renderer on samples, on text you paste, and on a stream. Maths shows its raw TeX and cites show [S1] (no plug-ins yet).
+        The answer renderer on samples, on text you paste, and on a stream. Maths is drawn by the real maths renderer (6b-5c; a browser without MathML shows the TeX source), and cites show [S1] (no cite plug-in yet).
         On a phone, judge flicker and layout jumps with Stream it.
       </p>
 
@@ -122,7 +125,7 @@ const AnswerRenderingLab: React.FC = () => {
       </div>
 
       <div data-lab="answer-preview" className="rounded-md border border-border-subtle bg-surface p-3">
-        <AnswerView text={displayed} language={lang} />
+        <AnswerView text={displayed} language={lang} renderMath={renderMath} />
       </div>
     </section>
   );

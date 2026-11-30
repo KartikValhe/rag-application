@@ -74,6 +74,45 @@ const RENDER_ONLY_RULES: Array<{ name: string; re: RegExp }> = [
   { name: "spread_props", re: /<[A-Za-z][A-Za-z0-9.]*\s[^<>]*\{\s*\.\.\./ },
 ];
 
+// The maths renderer (step 6b-5c, math/) gets the renderer rules, with exactly two narrow, named exceptions and two extra bans:
+//  - dynamic import: banned in EVERY chat file, except one file with one fixed module name (the lazy load of the maths library);
+//  - DOMParser and parseFromString: banned everywhere, except one file that parses the library's MathML string into an inert document;
+//  - no aria, title, alt or data attribute may be written in math/: no attribute of a maths element may come from data;
+//  - no prop spreading (it is in the renderer's attribute rules): the attributes are written out by name.
+export const MATH_DIR = "math/";
+export const DYNAMIC_IMPORT_FILE = "math/loadTemml.ts";
+export const DYNAMIC_IMPORT_TARGET = "temml";
+export const DOM_PARSER_FILE = "math/domParse.ts";
+const MATH_RULES = RENDER_RULES.filter((r) => r.name !== "dynamic_import" && r.name !== "html_string");
+const MATH_EXTRA_RULES: Array<{ name: string; re: RegExp }> = [
+  { name: "html_string", re: /createElement|\.setAttribute|\.srcdoc|insertAdjacent|\.appendChild|\.append\s*\(/ },
+  { name: "aria_title_alt_or_data_attribute", re: /\baria-[a-z]+|\baria[A-Z]\w*\s*=|\btitle\s*=\s*[{"'`]|\balt\s*=\s*[{"'`]|\bdata-[a-z-]+\s*=/ },
+];
+
+/** Dynamic import in any chat file: allowed only as the one call `await import("temml")`, once, in the one named file. */
+export function scanDynamicImports(text: string, relFile: string): string[] {
+  const calls = [...text.matchAll(/\bimport\s*\(/g)].length;
+  if (relFile === DYNAMIC_IMPORT_FILE) {
+    const exact = [...text.matchAll(new RegExp(`\\bawait\\s+import\\(\\s*"${DYNAMIC_IMPORT_TARGET}"\\s*\\)`, "g"))].length;
+    return calls === 1 && exact === 1 ? [] : ["dynamic_import"];
+  }
+  return calls > 0 ? ["dynamic_import"] : [];
+}
+
+/** DOMParser anywhere in chat: allowed only as the one parse call in the one named file. */
+export function scanDomParser(text: string, relFile: string): string[] {
+  const mentions = /\bDOMParser\b|\.parseFromString\b/.test(text);
+  if (relFile !== DOM_PARSER_FILE) return mentions ? ["dom_parser"] : [];
+  const constructs = [...text.matchAll(/new\s+DOMParser\s*\(\s*\)/g)].length;
+  const parses = [...text.matchAll(/\.parseFromString\s*\(\s*markup\s*,\s*"text\/html"\s*\)/g)].length;
+  const anyParse = [...text.matchAll(/\.parseFromString\b/g)].length;
+  return constructs === 1 && parses === 1 && anyParse === 1 ? [] : ["dom_parser"];
+}
+
+export function scanMathSource(text: string): string[] {
+  return [...MATH_RULES, ...MATH_EXTRA_RULES, ...RENDER_ONLY_RULES].filter((r) => r.re.test(text)).map((r) => r.name);
+}
+
 export function scanSource(text: string, relFile = ""): string[] {
   const isStorageFile = relFile === STORAGE_FILE;
   const found = RULES.filter((r) => !(isStorageFile && r.storage) && r.re.test(text)).map((r) => r.name);
@@ -81,6 +120,9 @@ export function scanSource(text: string, relFile = ""): string[] {
   if (relFile.startsWith(MARKDOWN_DIR)) found.push(...MARKDOWN_RULES.filter((r) => r.re.test(text)).map((r) => r.name));
   if (RENDER_DIRS.some((d) => relFile.startsWith(d))) found.push(...RENDER_RULES.filter((r) => r.re.test(text)).map((r) => r.name));
   if (relFile.startsWith(RENDER_ONLY_DIR)) found.push(...RENDER_ONLY_RULES.filter((r) => r.re.test(text)).map((r) => r.name));
+  if (relFile.startsWith(MATH_DIR)) found.push(...scanMathSource(text));
+  // Every chat file: dynamic import and DOMParser, with the two named exceptions.
+  found.push(...scanDynamicImports(text, relFile), ...scanDomParser(text, relFile));
   return [...new Set(found)];
 }
 
@@ -139,7 +181,8 @@ test("markdown/ self-test: the pure-parser rules catch every banned pattern, and
   ];
   for (const [rule, code] of samples) {
     assert.ok(scanSource(code, `${MARKDOWN_DIR}parse.ts`).includes(rule), rule);
-    if (!["innerHTML", "console", "localStorage", "document_write"].includes(rule) && !(rule === "html_string")) {
+    // dynamic_import is banned in every chat file since step 6b-5c (one named exception), so it is not "only inside markdown/" any more.
+    if (!["innerHTML", "console", "localStorage", "document_write", "dynamic_import"].includes(rule) && !(rule === "html_string")) {
       assert.ok(!scanSource(code, "stream/streamClient.ts").includes(rule), `${rule} must not be banned outside markdown/`);
     }
   }
@@ -312,11 +355,11 @@ test("invisible characters self-test: control, zero-width and bidi characters ar
 });
 
 test("markdown/, render/ and lab/ sources and the markdown and answer test files hold no raw invisible characters", () => {
-  const files = relFiles().filter((f) => f.startsWith(MARKDOWN_DIR) || RENDER_DIRS.some((d) => f.startsWith(d))).map((f) => path.join(chatDir, f));
+  const files = relFiles().filter((f) => f.startsWith(MARKDOWN_DIR) || f.startsWith(MATH_DIR) || RENDER_DIRS.some((d) => f.startsWith(d))).map((f) => path.join(chatDir, f));
   const testsDir = path.join(chatDir, "__tests__");
   for (const dir of [testsDir, path.join(testsDir, "fixtures")]) {
     for (const entry of fs.readdirSync(dir)) {
-      if (/^(markdown.*\.ts|answer_.*\.tsx)$/.test(entry) || (dir.endsWith("fixtures") && entry.endsWith(".ts"))) files.push(path.join(dir, entry));
+      if (/^(markdown.*\.ts|answer_.*\.tsx|math_.*\.tsx?)$/.test(entry) || (dir.endsWith("fixtures") && entry.endsWith(".ts"))) files.push(path.join(dir, entry));
     }
   }
   assert.ok(files.length >= 20, "the files must be found");
@@ -324,6 +367,169 @@ test("markdown/, render/ and lab/ sources and the markdown and answer test files
     const at = invisibleCharAt(fs.readFileSync(file, "utf-8"));
     assert.equal(at, -1, `${path.relative(chatDir, file)} holds a raw invisible character (write it as an escape)`);
   }
+});
+
+// ---- the maths renderer (step 6b-5c): math/ ------------------------------------------------------------------------------------
+
+const GOOD_LOADER = 'const mod = await import("temml");';
+
+test("dynamic import self-test: allowed once, as import(\"temml\"), in math/loadTemml.ts only; banned in every other file and for every other name", () => {
+  assert.deepEqual(scanDynamicImports(GOOD_LOADER, DYNAMIC_IMPORT_FILE), []);
+  assert.deepEqual(scanSource(`export async function f() {\n  ${GOOD_LOADER}\n}`, DYNAMIC_IMPORT_FILE), []);
+  const bad: Array<[string, string, string]> = [
+    ["another module name", 'const m = await import("katex");', DYNAMIC_IMPORT_FILE],
+    ["a deeper path of the same package", 'const m = await import("temml/dist/temml.mjs");', DYNAMIC_IMPORT_FILE],
+    ["a variable", "const m = await import(name);", DYNAMIC_IMPORT_FILE],
+    ["a template string", "const m = await import(`temml`);", DYNAMIC_IMPORT_FILE],
+    ["single quotes (one fixed spelling)", "const m = await import('temml');", DYNAMIC_IMPORT_FILE],
+    ["a second call, even to the same module", `${GOOD_LOADER}\n${GOOD_LOADER}`, DYNAMIC_IMPORT_FILE],
+    ["a second call to another module", `${GOOD_LOADER}\nconst x = await import("zod");`, DYNAMIC_IMPORT_FILE],
+    ["a call without await", 'const p = import("temml");', DYNAMIC_IMPORT_FILE],
+    ["no call at all (the exception file must hold the call)", "export const x = 1;", DYNAMIC_IMPORT_FILE],
+    ["the same call in another math file", GOOD_LOADER, "math/mathRenderer.tsx"],
+    ["the same call in the renderer", GOOD_LOADER, "render/AnswerView.tsx"],
+    ["the same call in the lab", GOOD_LOADER, "lab/AnswerRenderingLab.tsx"],
+    ["the same call in the parser", GOOD_LOADER, "markdown/parse.ts"],
+    ["the same call in the stream client", GOOD_LOADER, "stream/streamClient.ts"],
+    ["the same call in the api folder", GOOD_LOADER, "api/chatApi.ts"],
+    ["the same call at the chat root", GOOD_LOADER, "index.ts"],
+    ["a file whose name only looks like the loader", GOOD_LOADER, "math/loadTemml.tsx"],
+    ["the loader's name in another folder", GOOD_LOADER, "render/loadTemml.ts"],
+  ];
+  for (const [name, code, file] of bad) assert.ok(scanSource(code, file).includes("dynamic_import"), `${name} must be reported`);
+  assert.deepEqual(scanSource("// the old way: import maps, imports and important things", "stream/x.ts"), []);
+});
+
+test("DOMParser self-test: allowed once, as the parse call in math/domParse.ts only", () => {
+  const good = 'const doc = new DOMParser().parseFromString(markup, "text/html");';
+  assert.deepEqual(scanDomParser(good, DOM_PARSER_FILE), []);
+  assert.deepEqual(scanSource(`export function p(markup: string) {\n  ${good}\n  return doc;\n}`, DOM_PARSER_FILE), []);
+  const bad: Array<[string, string, string]> = [
+    ["another file", good, "math/walk.ts"],
+    ["the renderer", good, "render/AnswerView.tsx"],
+    ["the stream client", good, "stream/streamClient.ts"],
+    ["a different content type", 'const doc = new DOMParser().parseFromString(markup, "image/svg+xml");', DOM_PARSER_FILE],
+    ["a different argument", 'const doc = new DOMParser().parseFromString(other, "text/html");', DOM_PARSER_FILE],
+    ["a second parse", `${good}\n${good}`, DOM_PARSER_FILE],
+    ["a second constructor", `${good}\nconst q = new DOMParser();`, DOM_PARSER_FILE],
+    ["no parse at all", "export const x = 1;", DOM_PARSER_FILE],
+    ["the parser file name in another folder", good, "render/domParse.ts"],
+  ];
+  for (const [name, code, file] of bad) assert.ok(scanSource(code, file).includes("dom_parser"), `${name} must be reported`);
+});
+
+test("math/ self-test: the renderer rules and the maths-only bans catch every banned pattern", () => {
+  const samples: Array<[string, string]> = [
+    ["dangerouslySetInnerHTML", "<div dangerouslySetInnerHTML={{__html: x}} />"],
+    ["innerHTML", "el.innerHTML = x"],
+    ["insertAdjacentHTML", "el.insertAdjacentHTML('beforeend', x)"],
+    ["outerHTML", "el.outerHTML = x"],
+    ["document.write", "document.write(x)"],
+    ["eval", "eval(code)"],
+    ["new_function", "const f = new Function('return 1')"],
+    ["fetch", "await fetch(url)"],
+    ["network_api", "navigator.sendBeacon(u)"],
+    ["dom", "document.body"],
+    ["dom", "globalThis.document"],
+    ["html_string", "document.createElement('math')"],
+    ["html_string", "el.setAttribute('aria-label', x)"],
+    ["html_string", "el.appendChild(x)"],
+    ["console", "console.log(x)"],
+    ["localStorage", "localStorage.getItem('a')"],
+    ["sessionStorage", "sessionStorage.getItem('a')"],
+    ["storage_method", "store.setItem('a', b)"],
+    ["banned_attribute", `<mrow ${"style"}={s}>t</mrow>`], // written in two parts: check-styles would flag the literal text
+    ["banned_attribute", "<a href={x}>t</a>"],
+    ["banned_attribute", "<mi onClick={f}>t</mi>"],
+    ["banned_attribute", '<mi id="x">t</mi>'],
+    ["spread_props", "<Tag {...props}>t</Tag>"],
+    ["aria_title_alt_or_data_attribute", "<math aria-label={tex}>t</math>"],
+    ["aria_title_alt_or_data_attribute", "<math ariaLabel={tex}>t</math>"],
+    ["aria_title_alt_or_data_attribute", "<math title={tex}>t</math>"],
+    ["aria_title_alt_or_data_attribute", '<math alt="x">t</math>'],
+    ["aria_title_alt_or_data_attribute", "<math data-tex={tex}>t</math>"],
+    ["aria_title_alt_or_data_attribute", "const k = 'aria-label';"],
+  ];
+  for (const [rule, code] of samples) {
+    assert.ok(scanSource(code, "math/walk.ts").includes(rule), `math/ ${rule}: ${code}`);
+  }
+  // the attribute and aria bans are for math/ (and the renderer bans for render/); other folders are not touched by the aria ban
+  assert.ok(!scanSource("<math aria-label={x}>t</math>", "stream/x.ts").includes("aria_title_alt_or_data_attribute"));
+  assert.deepEqual(scanSource("const text = a.slice(0, 3); // fetched later, evaluation, imports, windows, title", "math/walk.ts"), []);
+  // React itself is allowed in math/ (it builds the elements)
+  assert.deepEqual(scanSource("import { useState } from 'react'; const x = <mi className={c}>{t}</mi>;", "math/buildElements.tsx"), []);
+});
+
+test("math/ files are found, scanned with every rule, and pass; only listed files exist there", () => {
+  const files = relFiles().filter((f) => f.startsWith(MATH_DIR));
+  assert.deepEqual(
+    files.sort(),
+    ["math/allowlist.ts", "math/buildElements.tsx", "math/defaultMathRenderer.ts", "math/domParse.ts", "math/loadTemml.ts", "math/mathRenderer.tsx", "math/settings.ts", "math/supportsMathML.ts", "math/walk.ts"],
+    "a new file in math/ needs a deliberate edit here",
+  );
+  for (const file of files) {
+    const content = fs.readFileSync(path.join(chatDir, file), "utf-8");
+    assert.deepEqual(scanSource(content, file), [], `${file} breaks a rule`);
+  }
+  assert.ok(fs.existsSync(path.join(chatDir, "math/math.css")));
+});
+
+function mathImportAllowed(spec: string, file: string): boolean {
+  // The dynamic import of the library is matched by the import scanner too; it is checked on its own by scanDynamicImports.
+  if (spec === DYNAMIC_IMPORT_TARGET) return file === DYNAMIC_IMPORT_FILE;
+  if (spec === "react" || /^\.\/[A-Za-z]+\.(ts|tsx)$/.test(spec)) return true;
+  if (spec === "./math.css") return file === DYNAMIC_IMPORT_FILE;
+  return spec === "../render/answerStyles.ts" || spec === "../render/renderNodes.tsx";
+}
+
+test("math/ imports only react, its own siblings, two render files, and its stylesheet (from the loader only); no library is imported statically", () => {
+  const files = relFiles().filter((f) => f.startsWith(MATH_DIR));
+  assert.ok(files.length >= 8);
+  for (const file of files) {
+    const content = fs.readFileSync(path.join(chatDir, file), "utf-8");
+    assert.deepEqual(importSpecifiers(content).filter((spec) => !mathImportAllowed(spec, file)), [], `${file} imports something outside the allowed set`);
+  }
+  for (const spec of ["katex", "dompurify", "axios", "../api/chatApi.ts", "../stream/streamClient.ts", "../markdown/parse.ts", "../i18n/languagePreference.ts", "./math.css"]) {
+    assert.ok(!mathImportAllowed(spec, "math/mathRenderer.tsx"), spec);
+  }
+  assert.ok(mathImportAllowed("./math.css", DYNAMIC_IMPORT_FILE));
+  assert.ok(mathImportAllowed("temml", DYNAMIC_IMPORT_FILE) && !mathImportAllowed("temml", "math/mathRenderer.tsx"), "the library name is allowed in the loader only");
+  assert.ok(mathImportAllowed("../render/answerStyles.ts", "math/mathRenderer.tsx"));
+});
+
+test("the library name appears in one source file only (the loader), and no source file outside the chat feature mentions it", () => {
+  const mentions = relFiles().filter((f) => /\btemml\b/i.test(fs.readFileSync(path.join(chatDir, f), "utf-8")) && !/^\s*\/\//.test(f));
+  // comments may name the library; code may not: the loader holds the specifier, every other mention must be inside a comment line
+  for (const file of mentions) {
+    const code = fs.readFileSync(path.join(chatDir, file), "utf-8")
+      .split("\n")
+      .filter((line) => !/^\s*(\/\/|\*|\/\*)/.test(line))
+      .join("\n");
+    if (file === DYNAMIC_IMPORT_FILE) continue;
+    assert.ok(!/["'`]temml["'`]/.test(code), `${file} names the library module outside the loader`);
+  }
+  const srcDir = path.resolve(chatDir, "../..");
+  const outside: string[] = [];
+  const walk = (dir: string) => {
+    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+      const full = path.join(dir, entry.name);
+      if (entry.isDirectory()) {
+        if (entry.name === "__tests__" || full === chatDir) continue;
+        walk(full);
+      } else if (/\.(ts|tsx)$/.test(entry.name) && /["'`]temml["'`]/.test(fs.readFileSync(full, "utf-8"))) outside.push(path.relative(srcDir, full));
+    }
+  };
+  walk(srcDir);
+  assert.deepEqual(outside, [], "no code outside features/chat may load the maths library");
+});
+
+test("nothing in math/ builds an attribute from data: every attribute is named in buildElements.tsx and comes from the allowlist", () => {
+  const build = fs.readFileSync(path.join(chatDir, "math/buildElements.tsx"), "utf-8");
+  const written = [...build.matchAll(/\b([a-z]+)=\s*\{attr\(node, "([a-z]+)"\)\}/g)].map((m) => [m[1], m[2]]);
+  assert.ok(written.length >= 20);
+  for (const [prop, name] of written) assert.equal(prop, name, "the prop and the attribute name are the same word");
+  const allow = fs.readFileSync(path.join(chatDir, "math/allowlist.ts"), "utf-8");
+  for (const [, name] of written) assert.ok(allow.includes(`"${name}"`), `${name} is on the allowlist`);
 });
 
 test("only i18n/languagePreference.ts mentions browser storage", () => {

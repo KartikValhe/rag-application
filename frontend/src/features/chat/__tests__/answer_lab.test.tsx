@@ -1,9 +1,10 @@
 // Tests of the "Answer rendering" section of the dev-only render lab (step 6b-5b). No backend, no storage, no console.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import ChatLabPage from "../lab/ChatLabPage";
 import { ANSWER_LAB_SAMPLES, SPEED_MS } from "../lab/answerSamples";
 import { resetLanguageStore } from "../i18n/languageStore";
+import { hostile, ordinary } from "./fixtures/mathCorpus.ts";
 
 let consoleSpies: Array<ReturnType<typeof vi.spyOn>> = [];
 let fetchSpy: ReturnType<typeof vi.fn>;
@@ -181,5 +182,101 @@ describe("lab: Answer rendering", () => {
     expect(fetchSpy).not.toHaveBeenCalled();
     expect(window.localStorage.length).toBe(0);
     expect(document.body.querySelector("[style]")).toBeNull();
+  });
+});
+
+// ---- the "Maths" section (step 6b-5c) ----------------------------------------------------------------------------------------
+
+function mathSection() {
+  render(<ChatLabPage />);
+  const heading = screen.getByRole("heading", { name: "Maths" });
+  return heading.closest("section") as HTMLElement;
+}
+
+describe("lab: Maths", () => {
+  it("has the heading, the support line, the text-size note, the fallback toggle, the hostile toggle and the TeX text area", () => {
+    const s = mathSection();
+    const w = within(s);
+    expect(w.getByRole("button", { name: "Show the fallback (raw TeX only)" })).toBeTruthy();
+    expect(w.getByRole("button", { name: "Show the hostile samples" })).toBeTruthy();
+    expect(w.getByLabelText("Your own TeX").tagName).toBe("TEXTAREA");
+    expect(s.querySelector('[data-lab="math-size-note"]')?.textContent).toMatch(/text size/i);
+    expect(s.querySelector('[data-lab="math-size-note"]')?.textContent).toMatch(/phone/i);
+    // jsdom has no MathML: the support line says so
+    expect(s.querySelector('[data-lab="math-support"]')?.textContent).toMatch(/does not draw MathML/);
+  });
+
+  it("shows every ordinary sample inline and as display maths, side by side, with the raw TeX beneath each", () => {
+    const s = mathSection();
+    const rows = Array.from(s.querySelectorAll('[data-lab="math-ordinary"] > li'));
+    expect(rows.length).toBe(ordinary.length);
+    for (const [i, sample] of ordinary.entries()) {
+      const row = rows[i] as HTMLElement;
+      expect(row.getAttribute("data-lab-math-sample")).toBe(sample.id);
+      const inline = row.querySelector('[data-lab-math-cell="inline"]') as HTMLElement;
+      const display = row.querySelector('[data-lab-math-cell="display"]') as HTMLElement;
+      expect(inline, sample.id).not.toBeNull();
+      expect(display, sample.id).not.toBeNull();
+      expect(inline.querySelector(":scope > code")?.textContent, sample.id).toBe(sample.tex);
+      expect(display.querySelector(":scope > code")?.textContent, sample.id).toBe(sample.tex);
+      // the answer sits above the raw TeX, in the same cell
+      expect(inline.querySelector(":scope > div")).not.toBeNull();
+      expect(display.querySelector(":scope > div")).not.toBeNull();
+    }
+  });
+
+  it("the text area renders the typed TeX inline and as display, and a long one falls back to its source", () => {
+    const s = mathSection();
+    const mine = s.querySelector('[data-lab="math-mine"]') as HTMLElement;
+    fireEvent.change(within(s).getByLabelText("Your own TeX"), { target: { value: "a^2 + b^2" } });
+    expect(mine.querySelectorAll("code").length).toBe(2 + 2);
+    expect(Array.from(mine.querySelectorAll(':scope li [data-lab-math-cell] > code')).map((c) => c.textContent)).toEqual(["a^2 + b^2", "a^2 + b^2"]);
+    fireEvent.change(within(s).getByLabelText("Your own TeX"), { target: { value: "x+".repeat(600) } });
+    expect(mine.querySelector('[data-math="fallback"] code')?.textContent).toBe("x+".repeat(600));
+  });
+
+  it("the hostile samples appear only after the toggle, and carry nothing active", () => {
+    const s = mathSection();
+    expect(s.querySelector('[data-lab="math-hostile"]')).toBeNull();
+    fireEvent.click(within(s).getByRole("button", { name: "Show the hostile samples" }));
+    const list = s.querySelector('[data-lab="math-hostile"]') as HTMLElement;
+    expect(list.querySelectorAll(":scope > li").length).toBe(hostile.length);
+    expect(list.querySelectorAll(HOSTILE_SELECTOR).length).toBe(0);
+  });
+
+  it("with MathML (stubbed) the formulas are drawn as maths and the fallback toggle turns them back into raw TeX", async () => {
+    vi.stubGlobal("MathMLElement", class {});
+    const s = mathSection();
+    expect(s.querySelector('[data-lab="math-support"]')?.textContent).toMatch(/This browser draws MathML/);
+    await waitFor(() => expect(s.querySelectorAll("math").length).toBeGreaterThan(ordinary.length), { timeout: 20_000 });
+    for (const [i, sample] of ordinary.entries()) {
+      const row = s.querySelectorAll('[data-lab="math-ordinary"] > li')[i] as HTMLElement;
+      expect(row.querySelectorAll("math").length, sample.id).toBe(2);
+    }
+    // the two toggle buttons and the text area are the section's own controls; the formulas sit in the lists
+    for (const list of Array.from(s.querySelectorAll("ul[data-lab]"))) expect(list.querySelectorAll(HOSTILE_SELECTOR).length).toBe(0);
+    fireEvent.click(within(s).getByRole("button", { name: "Show the fallback (raw TeX only)" }));
+    const left = Array.from(s.querySelectorAll("math")).map((m) => m.closest("li")?.getAttribute("data-lab-math-sample") + "/" + m.closest("[data-lab-math-cell]")?.getAttribute("data-lab-math-cell"));
+    expect(left).toEqual([]);
+    expect(s.querySelectorAll('[data-math="fallback"]').length).toBeGreaterThan(ordinary.length);
+    expect(within(s).getByRole("button", { name: "Show the fallback (raw TeX only)" }).getAttribute("aria-pressed")).toBe("true");
+  });
+
+  it("calls no backend, stores nothing and sets no inline style", () => {
+    const s = mathSection();
+    fireEvent.click(within(s).getByRole("button", { name: "Show the hostile samples" }));
+    fireEvent.click(within(s).getByRole("button", { name: "Show the fallback (raw TeX only)" }));
+    expect(fetchSpy).not.toHaveBeenCalled();
+    expect(window.localStorage.length).toBe(0);
+    expect(s.querySelector("[style]")).toBeNull();
+  });
+
+  it("the Answer rendering section uses the real maths renderer: with MathML (stubbed) a formula in an answer is drawn", async () => {
+    vi.stubGlobal("MathMLElement", class {});
+    const answers = section();
+    fireEvent.change(answers.getByLabelText("Sample answer"), { target: { value: "math-all-delimiters" } });
+    const preview = document.querySelector('[data-lab="answer-preview"]') as HTMLElement;
+    await waitFor(() => expect(preview.querySelector("math")).not.toBeNull(), { timeout: 20_000 });
+    expect(preview.querySelector(HOSTILE_SELECTOR)).toBeNull();
   });
 });

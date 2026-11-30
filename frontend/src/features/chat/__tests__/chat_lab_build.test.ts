@@ -15,6 +15,9 @@ const LAB_MARKER = "CHAT_RENDER_LAB_MARKER";
 const LAB_ONLY_MARKERS: Array<[string, string]> = [
   ["src/features/chat/lab/AnswerRenderingLab.tsx", "ANSWER_RENDERING_LAB_MARKER"],
   ["src/features/chat/lab/answerSamples.ts", "ANSWER_LAB_SAMPLES_MARKER"],
+  // The maths section and its corpus (step 6b-5c).
+  ["src/features/chat/lab/MathRenderingLab.tsx", "MATH_RENDERING_LAB_MARKER"],
+  ["src/features/chat/__tests__/fixtures/mathCorpus.ts", "MATH_CORPUS_MARKER"],
 ];
 const labFile = path.join(frontendDir, "src/features/chat/lab/ChatLabPage.tsx");
 
@@ -52,5 +55,59 @@ test("build: a production build has no trace of the lab", { timeout: 240_000 }, 
     }
   } finally {
     fs.rmSync(outDir, { recursive: true, force: true });
+  }
+});
+
+// ---- the maths library is lazy (step 6b-5c) ----------------------------------------------------------------------------------
+
+// A string that is in Temml's code and nowhere else in the app.
+const LIBRARY_MARKER = "need to increase maxExpand setting";
+
+function buildTo(outDir: string, mode: "production" | "development") {
+  const vite = path.join(frontendDir, "node_modules/vite/bin/vite.js");
+  const result = spawnSync(process.execPath, [vite, "build", "--mode", mode, "--outDir", outDir, "--emptyOutDir"], {
+    cwd: frontendDir,
+    encoding: "utf-8",
+    env: { ...process.env, NODE_ENV: mode },
+  });
+  assert.equal(result.status, 0, `vite build failed: ${result.stderr}${result.stdout}`.slice(0, 2000));
+  return listFiles(outDir).filter((f) => /\.(js|css|html)$/.test(f));
+}
+
+test("build: the maths library never sits in the entry chunk or the page that loads it (production and development builds)", { timeout: 360_000 }, () => {
+  for (const mode of ["production", "development"] as const) {
+    const outDir = fs.mkdtempSync(path.join(os.tmpdir(), `chat-math-build-${mode}-`));
+    try {
+      const files = buildTo(outDir, mode);
+      const withLibrary = files.filter((f) => f.endsWith(".js") && fs.readFileSync(f, "utf-8").includes(LIBRARY_MARKER));
+      const html = fs.readFileSync(path.join(outDir, "index.html"), "utf-8");
+      for (const file of withLibrary) {
+        const name = path.basename(file);
+        assert.ok(!html.includes(name), `${mode}: the library chunk ${name} must not be loaded by index.html (no modulepreload, no script tag)`);
+        assert.ok(!/^index-/.test(name), `${mode}: the library is in the entry chunk ${name}`);
+      }
+      if (mode === "production") {
+        // nothing in the app draws maths yet (6b-6 onward will), so nothing may carry the library or the maths stylesheet today
+        assert.equal(withLibrary.length, 0, "production: no chunk holds the library until a screen uses it");
+        assert.equal(files.filter((f) => f.endsWith(".css") && fs.readFileSync(f, "utf-8").includes(".cm-root")).length, 0, "production: nor the maths stylesheet");
+      } else {
+        // the lab uses it: exactly one separate chunk holds the library, and the lab chunk does not
+        assert.equal(withLibrary.length, 1, "development: exactly one chunk holds the library");
+        const labChunks = files.filter((f) => f.endsWith(".js") && fs.readFileSync(f, "utf-8").includes("MATH_RENDERING_LAB_MARKER"));
+        assert.equal(labChunks.length, 1);
+        assert.notEqual(labChunks[0], withLibrary[0], "the lab chunk and the library chunk are different files");
+        const labText = fs.readFileSync(labChunks[0], "utf-8");
+        assert.ok(labText.includes(path.basename(withLibrary[0])), "the lab chunk loads the library chunk by a dynamic reference");
+        // the maths stylesheet is part of the page that uses maths (not of the entry chunk)
+        const cssWithMath = files.filter((f) => f.endsWith(".css") && fs.readFileSync(f, "utf-8").includes(".cm-root"));
+        assert.equal(cssWithMath.length, 1, "development: the maths stylesheet is built");
+        assert.ok(!/^index-/.test(path.basename(cssWithMath[0])), "and it is not in the entry stylesheet");
+        // a static import would read: import ... from "./temml-HASH.js"; a dynamic reference is import("./temml-HASH.js") or a preload list
+        const libraryName = path.basename(withLibrary[0]).split(".").join("\\.");
+        assert.ok(!new RegExp(`\\bfrom\\s*["'][^"']*${libraryName}["']`).test(labText), "and not by a static import");
+      }
+    } finally {
+      fs.rmSync(outDir, { recursive: true, force: true });
+    }
   }
 });
