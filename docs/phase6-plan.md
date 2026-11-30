@@ -1456,6 +1456,17 @@ Backlog entries from the report: B116 (G2), B117 (G5), B118 (G8), B119 (G10), B1
 Pure core in `frontend/src/features/chat/`: `sse/parseSse.ts` (incremental parser), `api/chatSchemas.ts` (Zod, validator that never logs), `turn/reducer.ts` + `turn/types.ts` + `turn/sseToAction.ts`, tests in `__tests__/`, a guard that every `*.test.ts` under `src` is in the `npm test` list (`src/__tests__/test_list_guard.test.ts`), and a source guard for `features/chat`. No UI, no network, no backend change.
 
 
+#### 6b-2 build record (2026-11-30, not committed; written afterwards, in 6b-3b, because it was missing)
+
+REST client, bilingual error table and drift guard, all in `frontend/src/features/chat/`. No UI, no backend change.
+
+- `api/chatRestSchemas.ts`: Zod schemas of the REST responses (conversation, list, history, feedback). Unknown fields are stripped, and a test proves that `provider`, `model_key` and `document_id` cannot reach the UI. The response schema accepts `subject: null`. The validator never logs.
+- `api/chatClientErrors.ts`: the two errors the client throws itself (`ChatInputError`, `ChatSchemaError`), with fixed text only.
+- `api/chatApi.ts`: `createChatApi(axios)` with the 7 REST routes, each with a comment that names the contract section. `prepareQuestion` and `buildMessageBody` are exported (the stream client of 6b-3b uses them, so the local checks live in one place).
+- `errors/chatErrors.ts` and `errors/chatErrorTexts.ts`: the mapper over every code of the contract error tables (sections 5.1 and 5.2), with bilingual texts. The Marathi texts are marked `MARATHI_NEEDS_NATIVE_REVIEW`. The mapper never uses the server message. Default retry wait 30 s, cap 86,400 s. Client-only codes are never accepted from the wire.
+- `__tests__/api_drift_phase6.test.ts`: a drift test that runs every client function against a fake adapter and compares routes, HTTP codes, stream codes and limits with `docs/api/phase6.md`, in both directions.
+- 44 new tests. Break check: 19 of 19 breaks caught.
+
 #### Requirements for later 6b steps (added in 6b-3a, 2026-11-30)
 
 - **6b-6:** every chat query and mutation converts errors through the chat error mapper BEFORE they reach React state, the error boundary or any log, because an `AxiosError` carries the student's question in `config.data`. A canary test proves the question never appears in the DOM, the console or the boundary.
@@ -1491,6 +1502,40 @@ Extracted the single-flight token refresh from the axios response interceptor in
 4. A 401 on a `/platform` URL refreshes the tenant token, and the retry falls back to that tenant token when no platform token is stored (from reading the code, not tested).
 5. The refresh request carries the old (expired) Bearer token, and the rejected error holds it in `config.headers`.
 6. `AuthContext` boot (`authApi.refresh()`) does not go through the single flight.
+
+#### 6b-3b build record (2026-11-30, not committed)
+
+The fetch stream client, the retry table and a development probe. No UI, no backend change, `src/api/client.ts` untouched, no dependency added.
+
+**Files.** `features/chat/stream/streamClient.ts` (`createStreamClient(deps).startTurn(params, { onAction })` returns `{ clientRequestId, abort(), result }`), `stream/retryDecision.ts`, `stream/streamClientBinding.ts` (production wiring), `scripts/stream_probe.ts` (the only file that writes to the terminal) and `scripts/stream_probe_lib.ts` (all logic, injected, tested). Tests: `__tests__/streamClient.test.ts` (56), `__tests__/retryDecision.test.ts` (33), `__tests__/streamClientBinding.test.tsx` (6, Vitest), `scripts/__tests__/stream_probe.test.ts` (31), helper `__tests__/streamHarness.ts`. The three `.test.ts` files are in the `package.json` list.
+
+**Stream client, decisions.**
+- Dependencies injected: fetch, base URL, token source, refresh, tenant slug, scheduler, id source, credentials mode. The file has no `window`, `import.meta`, `@/` alias or direct `fetch` (a test scans for them).
+- Request: POST with `Authorization: Bearer`, `X-Tenant-Slug`, `Content-Type: application/json`, `Accept: text/event-stream`, the body from `buildMessageBody`, an `AbortSignal`. Credentials mode `include`, like the axios instance (`withCredentials: true`). I also send `X-Requested-With: XMLHttpRequest`, because the axios instance sends it on every request and CORS already allows it.
+- Result union: `finished`, `server_error`, `http_error`, `auth_expired`, `interrupted` (reason `ended`, `stalled`, `timeout`, `network`), `network_error`, `cancelled`, `protocol_error` (a fixed code), and one addition, `invalid_input` (the local check refused the question or an id before any request; `startTurn` never throws). Every result carries `clientRequestId` and the `X-Request-ID` of the response when it looks like an id.
+- A 2xx whose content type is not exactly `text/event-stream`, or that is not a 200, or has no body, is a `protocol_error` and is never parsed. A non-2xx body is read up to 16 KiB, parsed defensively and mapped by the chat error mapper (body number, then `Retry-After` header, then 30 s); its text is never kept. `X-Request-ID` is kept only when it matches `[A-Za-z0-9._-]{1,64}`.
+- 401 before the stream: one refresh through the injected function, one retry with the same `client_request_id` and the new token. A second 401, a failed refresh or an empty token is `auth_expired`. The refresh rejection (a raw axios error with the old Bearer token) is dropped in a bare `catch`: not stored, not logged. The stall timer is paused during the refresh; the hard cap is not.
+- Watchdogs: 30 s without a byte (a ping counts), 70 s from the start. Both abort the request and end as `interrupted`. The first terminal outcome wins, so a late watchdog, abort or read error changes nothing, and all timers are cleared at the end.
+- Every ending cancels the reader first and then aborts the fetch. After a terminal outcome no action is delivered, also when bytes were already buffered or when `onAction` itself called `abort()`. An `onAction` that throws ends the turn as `protocol_error` `callback_failed` without keeping its message.
+- Tokens are delivered in one synchronous loop per chunk: no timer, no await between tokens (a test counts timers).
+- The stream is read until `done` or `error`; the rest is not read. Server `error.message` is not used: `server_error.error` comes from the code table.
+
+**Retry decision (`decideRetry`, `decisionForResult`).** A table of fixed rows plus a class per error code. Output: `send` (`yes`, `after_wait`, `after_edit`, `no`), `clientRequestId` (`reuse`, `new`, `not_applicable`), `waitSeconds`, `reloadHistory`. Tested as a table of 28 situations written by hand, plus an invariant test and a test of every result kind. Default for an unknown code: send nothing.
+
+**Where the report (2.1) and the contract differ; the contract was followed.**
+1. 422 and 413 before the stream: the report says "same id after the countdown". The text itself was refused, so it must be edited, and an edited question is a different question (contract section 7): **new id**, `after_edit`.
+2. Double click or second tab: the report says the server answers the first request or gives a 409. By the check order of contract section 2 a second request with the same id gets a 409 once the first is stored, and a `429 chat_stream_in_progress` while the first is still before the store step; it never starts a second answer. The table says "same id", and the UI should not send a second request while a turn is active.
+3. 503 is not one case: `chat_disabled` is a 503 that means "switched off" (resending is pointless), while `service_unavailable` and the 500 `internal_error` are "same id after a pause" (30 s default, there is no `Retry-After` for them).
+4. `Retry-After`: the report (G2, B116) reads the body first and the header second, the contract (section 6) says both carry the same number. No conflict; the order is body, header, default.
+5. The report offered the probe as "optional" in step 6b-3; the plan change of 6b-0 made it mandatory. Built.
+
+**Probe.** `node --experimental-strip-types scripts/stream_probe.ts [options] "question"`; it uses the same `createStreamClient`, `parseSse` and reducer. Guards (all tested, plus real child-process runs of the script): only `localhost`, `127.0.0.1`, `::1`; no user name, password, path, query or fragment in the URL; no redirect (`redirect: "manual"`); a proxy variable set (`HTTP_PROXY`, `HTTPS_PROXY`, `ALL_PROXY`, lower case, `NODE_USE_ENV_PROXY`) is refused by name (Node can read them, and a password must not go through a proxy); login only from `CHAT_E2E_EMAIL`, `CHAT_E2E_TENANT`, `CHAT_E2E_PASSWORD`; the option list is pinned by a test and holds no secret. Discipline in `scripts/` (the chat source guard does not run there): no `console` (a test scans both files); one printer for every line, which drops control and bidi characters and then replaces the password and the token with `[hidden]` (so a token is not printed even by a future mistake); refusal texts are fixed and never repeat an argument; answer text only with `--show-text` (never a snippet, never the question); `--save` (OS temp directory) or `--save-dir DIR` writes `<label>.sse.txt` with the first line `: SAMPLE DATA ONLY` and the raw wire after it (replayable through `parseSse`; tested), refuses a directory inside the repository (also through links) and an existing file, and saves nothing for an error answer. One deviation from the brief: `--save` takes no directory (a trailing question would be eaten as the directory); `--save-dir DIR` does. The probe has no cookie jar, so a 401 ends as `auth_expired`.
+
+**Break and restore** (SHA-256 of each file before and after each run, all identical): 29 mutations, all caught. Stream client: refresh loop, second retry allowed, same id not reused after a 401, retry with the old token, actions delivered after abort, stall watchdog removed, hard cap removed, content-type check removed and unanchored, error body kept in the result, Bearer token (raw refresh error) kept in the result, stall timer running during refresh, timers not cleared, reader not cancelled, `X-Request-ID` not validated, error body not capped. Retry table: 409 resend with a new id, 429 with a new id, edit with the old id. `chatErrors.ts`: `Retry-After` order changed. Probe: non-local URL accepted, credentials in URL accepted, a `--password` option added, token printed and not scrubbed, printer without scrubbing, redirects followed, saving into the repository, proxy variables ignored, control characters kept. A first matrix run showed three mutations as "not caught" because a test that never ends is reported by node:test as `cancelled`, not `fail`; the watchdog and body-cap tests now race the result against a real-time guard, and the harness counts `cancelled` and the exit code. (The same first run also showed a changed hash for one file; the cause was my own text-mode restore turning CRLF into LF, no code change. The harness is byte-safe now.)
+
+**Checks** (from `frontend/`): `npm run lint` clean; `npm test` 529 pass, 0 fail; `npm run test:components` 20 files, 396 pass; `npm run typecheck` clean; `npm run build` OK. `scripts/` is not part of `tsc` (the project includes `src` only); the probe files and their test were type-checked once with a temporary config: clean.
+
+**Not run:** the network part of the probe (owner), any provider call, the backend. Not checked: that a client disconnect right after `done` leaves the stored answer as `answered` (the contract implies it); the owner can see it in the history after a probe run.
 
 ---
 
