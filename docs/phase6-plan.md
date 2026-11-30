@@ -1428,6 +1428,33 @@ scope of 6a-10 is the union of the three steps below; nothing was dropped.
   refusal), keyboard and screen-reader pass, record in this file.
 - Acceptance: e2e passes locally; drift guard green; no placeholder promises a feature that is not there.
 
+### 6b: student chat frontend (owner decisions of 2026-11-30; the step list is in `docs/phase6b-0-report.md`)
+
+The planning report `docs/phase6b-0-report.md` replaces the four 6b steps above with 6b-1 to 6b-12 (section 2 of the report). Where the report and `docs/api/phase6.md` disagree, the contract wins. Section 3 of the report is the test strategy, section 5 the rendering design, and section 2.1 the idempotency matrix (the rule, not the older "cancel and retry reuse the same id").
+
+Owner decisions:
+
+1. **Markdown:** our own small parser to a no-attribute tree (6b-5a). No react-markdown.
+2. **Maths:** MathML-only output, converted to React elements through an allowlist; no innerHTML. One new dependency (Temml or KaTeX), decided in the 6b-5b spike on the owner's phone; exact version and licence checked then.
+3. **Links** in answers are plain text, not clickable. Images show their alt text only.
+4. **Marathi UI labels:** a build flag, on in dev builds, off in production builds until the owner signs them off.
+5. **New dev dependency:** axe-core only.
+6. **One `/chat` route** for every role, permission `chat:use`.
+7. **Class and subject are both required** in v1.
+8. **Edits outside `frontend/` are allowed:** `README.md` (SSE checklist), `vite.config.ts` (proxy target override), the CLAUDE.md Phase 5f line, the backlog. Never the backend.
+9. The student class-page "Coming Soon" card is **replaced by a link in 6b-6** and its pinned test is updated deliberately.
+10. **Feedback thumbs** on answered, truncated, fallback and refusal messages; hidden on schedule answers and errors.
+11. **Browser storage:** only the UI language code. Logout clears the whole TanStack query cache (a global change, 6b-6, with a test); chat query keys also carry the user id.
+12. **Streaming display:** raw tokens, at most one render per animation frame, no artificial typing delay.
+
+Plan changes: 6b-3 is split into **6b-3a** (extract the single-flight `refreshAccessToken` from `src/api/client.ts`, with regression tests proving axios behaviour is unchanged) and **6b-3b** (the stream client, plus a mandatory `scripts/stream_probe.ts` with a `--save` option for event transcripts that the owner runs against the real backend). 6b-5a and 6b-5b are Sonnet 5.5 high, each followed by a separate review. All other steps as in the report.
+
+Backlog entries from the report: B116 (G2), B117 (G5), B118 (G8), B119 (G10), B120 (G11), B121 (G9, see also B110).
+
+#### 6b-1 build record (2026-11-30, not committed)
+
+Pure core in `frontend/src/features/chat/`: `sse/parseSse.ts` (incremental parser), `api/chatSchemas.ts` (Zod, validator that never logs), `turn/reducer.ts` + `turn/types.ts` + `turn/sseToAction.ts`, tests in `__tests__/`, a guard that every `*.test.ts` under `src` is in the `npm test` list (`src/__tests__/test_list_guard.test.ts`), and a source guard for `features/chat`. No UI, no network, no backend change.
+
 ---
 
 ## 13. Risks and failure modes

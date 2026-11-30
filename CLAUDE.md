@@ -8,7 +8,7 @@ Multi-tenant white-label academic platform (named "RAG" but no RAG/vector code e
 
 - Source of truth: `docs/implementation_plan.md`. Follow it; if you disagree, say so before changing course.
 - Stack: FastAPI + SQLAlchemy async + Alembic + PostgreSQL (pgvector, RLS), Redis, React + TS + Tailwind.
-- Backend only unless told otherwise. Frontend/ may be edited for Phase 5f.
+- Backend only unless told otherwise. Frontend/ may be edited for Phase 5f and Phase 6b (plus the 6b-11 README and vite.config.ts edits). Never edit the backend for 6b.
 - Every tenant table: `tenant_id`, RLS ENABLE+FORCE, composite FKs, covered by the isolation tests.
 - Default-deny permissions; same generic 404 for "not found" and "not yours".
 - Never read or print `.env` files, secrets or real credentials.
