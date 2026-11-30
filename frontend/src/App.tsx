@@ -20,6 +20,7 @@ import { ForgotPasswordPage } from "@/features/auth/ForgotPasswordPage";
 import { ResetPasswordPage } from "@/features/auth/ResetPasswordPage";
 import { VerifyEmailPage } from "@/features/auth/VerifyEmailPage";
 import { AcceptInvitationPage } from "@/features/auth/AcceptInvitationPage";
+import { RootRedirect } from "@/features/auth/RootRedirect";
 
 import { PlatformLoginPage } from "@/features/platform/PlatformLoginPage";
 import { PlatformDashboardPage } from "@/features/platform/PlatformDashboardPage";
@@ -38,6 +39,7 @@ import { TimetableEditorPage, ScheduleViewPage } from "@/features/timetable";
 import { MaterialsListPage } from "@/features/documents/pages/MaterialsListPage";
 import { MaterialDetailPage } from "@/features/documents/pages/MaterialDetailPage";
 import { MaterialsUsagePage } from "@/features/documents/pages/MaterialsUsagePage";
+import { ChatPage } from "@/features/chat/page/ChatPage";
 import { ErrorBoundary } from "@/components/layout";
 
 // Development-only render lab for the chat screens (step 6b-4). The condition is a build-time constant, so a production
@@ -320,6 +322,16 @@ export const App: React.FC = () => {
                     }
                   />
 
+                  {/* Student chat page (6b-6): students only; teacher and admin preview comes in a later step */}
+                  <Route
+                    path="/chat"
+                    element={
+                      <StudentRoute studentOnly>
+                        <ChatPage />
+                      </StudentRoute>
+                    }
+                  />
+
                   {/* Development-only chat render lab: no backend calls, absent from production builds */}
                   {ChatLabPage ? (
                     <Route
@@ -333,7 +345,7 @@ export const App: React.FC = () => {
                   ) : null}
 
                   {/* Default redirect */}
-                  <Route path="/" element={<Navigate to="/login" replace />} />
+                  <Route path="/" element={<RootRedirect />} />
                   <Route path="*" element={<Navigate to="/login" replace />} />
                 </Routes>
               </ErrorBoundary>

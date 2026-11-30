@@ -1,0 +1,81 @@
+// Where a signed-in user lands (step 6b-6). Pure: no React, no router, no imports, so node:test can run it.
+//
+// Before 6b-6 this choice was written twice (LoginPage, PublicRoute) and was: admin to /admin, teacher to /teacher/dashboard,
+// everybody else to /student/dashboard. Only the student line changed: a student now lands on the chat page. Anybody who is not
+// admin, teacher or student (a user with no role) keeps the old fallback, because the chat page is for students only.
+
+export const STUDENT_CHAT_PATH = "/chat";
+/** The student's other main page. The chat page links to it, and it never redirects back to the chat page. */
+export const STUDENT_HOME_PATH = "/student/dashboard";
+
+export interface LandingUser {
+  isAdmin?: boolean;
+  roles?: string[];
+}
+
+function isAdmin(user: LandingUser | null | undefined): boolean {
+  return Boolean(user?.isAdmin || user?.roles?.includes("tenant_admin"));
+}
+
+function isTeacher(user: LandingUser | null | undefined): boolean {
+  return Boolean(user?.roles?.includes("teacher"));
+}
+
+/** A student and nothing else: not an admin, not a teacher. */
+export function isStudentOnly(user: LandingUser | null | undefined): boolean {
+  return Boolean(user?.roles?.includes("student")) && !isAdmin(user) && !isTeacher(user);
+}
+
+/** The default page of a signed-in user. Priority: admin, teacher, student, then the old fallback. */
+export function landingPath(user: LandingUser | null | undefined): string {
+  if (isAdmin(user)) return "/admin";
+  if (isTeacher(user)) return "/teacher/dashboard";
+  if (isStudentOnly(user)) return STUDENT_CHAT_PATH;
+  return STUDENT_HOME_PATH;
+}
+
+const MAX_LINK_CHARS = 2048;
+// Pages a saved link must never point to: signing in again from them would loop or make no sense.
+const NEVER_SAVED = ["/", "/login", "/register", "/forgot-password", "/reset-password", "/verify-email", "/accept-invitation", "/platform"];
+
+/**
+ * A saved "where the user was heading" link (the router stores it as `state.from` when a guard sends a visitor to the login page).
+ * Returns a path inside this app, or null. Accepts a router location object or a string. Refuses anything that could leave the
+ * app (another host, a scheme, a double slash, a backslash), control characters, very long values and the auth pages.
+ */
+export function safeDeepLink(from: unknown): string | null {
+  let pathname: unknown;
+  let search = "";
+  let hash = "";
+  if (typeof from === "string") {
+    const cut = from.search(/[?#]/);
+    pathname = cut === -1 ? from : from.slice(0, cut);
+    const rest = cut === -1 ? "" : from.slice(cut);
+    const hashAt = rest.indexOf("#");
+    search = hashAt === -1 ? rest : rest.slice(0, hashAt);
+    hash = hashAt === -1 ? "" : rest.slice(hashAt);
+  } else if (typeof from === "object" && from !== null) {
+    const loc = from as { pathname?: unknown; search?: unknown; hash?: unknown };
+    pathname = loc.pathname;
+    if (typeof loc.search === "string") search = loc.search;
+    if (typeof loc.hash === "string") hash = loc.hash;
+  }
+  if (typeof pathname !== "string") return null;
+  const full = pathname + search + hash;
+  if (full.length === 0 || full.length > MAX_LINK_CHARS) return null;
+  if (/[\u0000-\u001f\u007f\\]/.test(full)) return null;
+  if (!pathname.startsWith("/") || pathname.startsWith("//")) return null;
+  for (const bad of NEVER_SAVED) {
+    if (pathname === bad || (bad !== "/" && pathname.startsWith(`${bad}/`))) return null;
+  }
+  return full;
+}
+
+/**
+ * The page after a successful sign-in. A student who was heading somewhere goes there (the link wins); everyone else goes to
+ * their landing page. Teachers and admins ignore a saved link, as they always did.
+ */
+export function postLoginPath(user: LandingUser | null | undefined, from: unknown): string {
+  if (isStudentOnly(user)) return safeDeepLink(from) ?? STUDENT_CHAT_PATH;
+  return landingPath(user);
+}

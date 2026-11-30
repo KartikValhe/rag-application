@@ -56,6 +56,11 @@ function collapse(text: string): string {
   return String(text).replace(/\s+/gu, " ").trim();
 }
 
+/** The length the rule below counts: characters of the cleaned question. The composer's counter uses it, so there is one count. */
+export function questionLength(text: string): number {
+  return charCount(collapse(text));
+}
+
 /**
  * Section 3.2: trim and collapse white space like the server does, refuse an empty question, refuse more
  * than 500 characters. The server cleans a little more (control and zero-width characters) and stays the

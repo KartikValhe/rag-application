@@ -1,4 +1,5 @@
 import React, { createContext, useContext, useEffect, useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import { authApi, LoginPayload, RegisterPayload } from "@/api/auth";
 import { getAccessToken, setAccessToken } from "@/api/client";
 
@@ -26,6 +27,7 @@ const AuthContext = createContext<AuthContextType | undefined>(undefined);
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [user, setUser] = useState<AuthUser | null>(null);
   const [isLoading, setIsLoading] = useState<boolean>(true);
+  const queryClient = useQueryClient();
 
   // Initialize session on boot via rotating refresh token (stored in HttpOnly cookie)
   useEffect(() => {
@@ -87,6 +89,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       }
 
       const resolvedRoles = roles || (res.is_admin ? ["tenant_admin"] : []);
+      // A new sign-in starts from an empty cache: a session that ended without a logout call (expired token) must leave nothing
+      // behind for the next person on this browser (step 6b-6).
+      queryClient.clear();
       setUser({
         id: res.user_id,
         isAdmin: res.is_admin,
@@ -115,6 +120,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     try {
       await authApi.logout();
     } finally {
+      // Logout empties the WHOLE query cache (chat questions and answers included), even when the logout request failed.
+      queryClient.clear();
       setUser(null);
       setIsLoading(false);
     }

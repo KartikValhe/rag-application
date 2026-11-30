@@ -212,6 +212,15 @@ export function mapChatHttpError(err: unknown): ChatErrorInfo {
   }
 }
 
+/**
+ * Map a code that is held in state (the turn reducer keeps codes only, step 6b-6): any code of the table gives its row.
+ * Anything else gives the generic row, and the unknown value is not echoed.
+ */
+export function mapChatErrorCode(code: unknown): ChatErrorInfo {
+  if (typeof code === "string" && CODE_RE.test(code) && has(CHAT_ERROR_TABLE, code)) return build(code);
+  return build("unknown_error");
+}
+
 /** Map the `code` of a stream `error` event (doc section 5.2). Only the code is read; the event message is never used. */
 export function mapChatStreamError(code: unknown): ChatErrorInfo {
   if (typeof code === "string" && CODE_RE.test(code) && has(CHAT_ERROR_TABLE, code) && CHAT_ERROR_TABLE[code].stream) return build(code);

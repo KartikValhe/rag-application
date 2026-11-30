@@ -89,6 +89,25 @@ const MATH_EXTRA_RULES: Array<{ name: string; re: RegExp }> = [
   { name: "aria_title_alt_or_data_attribute", re: /\baria-[a-z]+|\baria[A-Z]\w*\s*=|\btitle\s*=\s*[{"'`]|\balt\s*=\s*[{"'`]|\bdata-[a-z-]+\s*=/ },
 ];
 
+// The chat page (step 6b-6, page/ and controller/): no text may leave the screen, and no error object may reach a component.
+//  - no document title, history writes, search-parameter writes or navigate() (the page only uses <Link>): a question or answer
+//    could otherwise land in the address bar or the tab title;
+//  - no title attribute, no data attribute except the two test and structure markers, and every aria-label comes from the labels (t(...));
+//  - no network call of its own (the class list goes through the academic API in useScopeClasses.ts only, and errors are mapped
+//    in scopeData.ts before React sees them), and no reading of raw error fields in a component.
+export const PAGE_DIRS = ["page/", "controller/"];
+const PAGE_RULES: Array<{ name: string; re: RegExp }> = [
+  { name: "document_title", re: /document\s*\.\s*title/ },
+  { name: "history_write", re: /\b(pushState|replaceState)\b/ },
+  { name: "search_params_hook", re: /\buseSearchParams\b|\bsetSearchParams\b/ },
+  { name: "navigate_call", re: /\buseNavigate\b|\bnavigate\s*\(/ },
+  { name: "title_attribute", re: /\btitle\s*=\s*[{"'`]/ },
+  { name: "data_attribute", re: /\bdata-(?!testid\b|answer\b)[a-z-]+\s*=/ },
+  { name: "aria_label_not_from_labels", re: /aria-label\s*=\s*["']|aria-label\s*=\s*\{(?!\s*t\()/ },
+  { name: "network_call", re: /\bfetch\b|\baxios\b|\bapiClient\b|XMLHttpRequest|WebSocket|sendBeacon|EventSource/ },
+  { name: "raw_error_field", re: /\berr(or)?\s*\??\.\s*(message|response|stack|config|cause)\b|\.response\s*\??\.\s*data\b/ },
+];
+
 /** Dynamic import in any chat file: allowed only as the one call `await import("temml")`, once, in the one named file. */
 export function scanDynamicImports(text: string, relFile: string): string[] {
   const calls = [...text.matchAll(/\bimport\s*\(/g)].length;
@@ -121,6 +140,7 @@ export function scanSource(text: string, relFile = ""): string[] {
   if (RENDER_DIRS.some((d) => relFile.startsWith(d))) found.push(...RENDER_RULES.filter((r) => r.re.test(text)).map((r) => r.name));
   if (relFile.startsWith(RENDER_ONLY_DIR)) found.push(...RENDER_ONLY_RULES.filter((r) => r.re.test(text)).map((r) => r.name));
   if (relFile.startsWith(MATH_DIR)) found.push(...scanMathSource(text));
+  if (PAGE_DIRS.some((d) => relFile.startsWith(d))) found.push(...PAGE_RULES.filter((r) => r.re.test(text)).map((r) => r.name));
   // Every chat file: dynamic import and DOMParser, with the two named exceptions.
   found.push(...scanDynamicImports(text, relFile), ...scanDomParser(text, relFile));
   return [...new Set(found)];
@@ -530,6 +550,83 @@ test("nothing in math/ builds an attribute from data: every attribute is named i
   for (const [prop, name] of written) assert.equal(prop, name, "the prop and the attribute name are the same word");
   const allow = fs.readFileSync(path.join(chatDir, "math/allowlist.ts"), "utf-8");
   for (const [, name] of written) assert.ok(allow.includes(`"${name}"`), `${name} is on the allowlist`);
+});
+
+test("page/ and controller/ self-test: every page rule catches its pattern, only in those folders", () => {
+  const samples: Array<[string, string]> = [
+    ["document_title", "document.title = answer"],
+    ["history_write", "window.history.pushState({}, '', url)"],
+    ["history_write", "history.replaceState(null, '', u)"],
+    ["search_params_hook", "const [p, setP] = useSearchParams()"],
+    ["navigate_call", "const go = useNavigate()"],
+    ["navigate_call", "navigate(`/chat?q=${text}`)"],
+    ["title_attribute", "<span title={text}>x</span>"],
+    ["title_attribute", '<span title="x">x</span>'],
+    ["data_attribute", "<div data-question={q}>"],
+    ["data_attribute", '<div data-text="x">'],
+    ["aria_label_not_from_labels", '<div aria-label="Chat messages">'],
+    ["aria_label_not_from_labels", "<div aria-label={question}>"],
+    ["network_call", "await fetch(url)"],
+    ["network_call", "import axios from 'axios'"],
+    ["network_call", "apiClient.post('/x')"],
+    ["raw_error_field", "setText(err.message)"],
+    ["raw_error_field", "show(error.response.data)"],
+    ["raw_error_field", "const d = e.response?.data"],
+  ];
+  for (const dir of PAGE_DIRS) for (const [rule, code] of samples) assert.ok(scanSource(code, `${dir}X.tsx`).includes(rule), `${dir} ${rule} ${code}`);
+  for (const [rule, code] of samples) {
+    assert.ok(!scanSource(code, "stream/streamClient.ts").includes(rule) || rule === "network_call", `${rule} must not be banned outside page/ and controller/`);
+  }
+  const ok = [
+    '<div data-testid="x" data-answer="">',
+    "<div aria-label={t('aria.messages')}>",
+    "<Link to={path}>x</Link>",
+    "const info = mapChatHttpError(e); show(info.text)",
+    "// the title of the page and an error message are words in a comment",
+  ];
+  for (const code of ok) assert.deepEqual(scanSource(code, "page/X.tsx"), [], code);
+});
+
+test("page/ and controller/ files are found, scanned with every rule, and pass", () => {
+  const files = relFiles();
+  for (const expected of [
+    "page/ChatPage.tsx",
+    "page/Composer.tsx",
+    "page/composerKeys.ts",
+    "page/ScopePicker.tsx",
+    "page/ScopeReadOnly.tsx",
+    "page/StateBlock.tsx",
+    "page/MessageList.tsx",
+    "page/chatKeys.ts",
+    "page/chatPaths.ts",
+    "page/scopeData.ts",
+    "page/useScopeClasses.ts",
+    "controller/ChatTurnController.ts",
+  ]) {
+    assert.ok(files.includes(expected), `${expected} must exist and be scanned`);
+  }
+  for (const file of files.filter((f) => PAGE_DIRS.some((d) => f.startsWith(d)))) {
+    const content = fs.readFileSync(path.join(chatDir, file), "utf-8");
+    assert.deepEqual(scanSource(content, file), [], `${file} breaks a page rule`);
+  }
+});
+
+test("page/: only scopeData.ts and useScopeClasses.ts reach the class list, and only the hook imports the academic API", () => {
+  for (const file of relFiles().filter((f) => PAGE_DIRS.some((d) => f.startsWith(d)))) {
+    const content = fs.readFileSync(path.join(chatDir, file), "utf-8");
+    const mentionsAcademic = /academicApi/.test(content);
+    assert.equal(mentionsAcademic, file === "page/useScopeClasses.ts", `${file}: academic API use`);
+    const rawErrorImport = /from\s+["'](axios|@\/api\/client)["']/.test(content);
+    assert.equal(rawErrorImport, false, `${file}: must not import axios or the api client`);
+  }
+});
+
+test("page/ queries use the user-keyed chatKeys only: no literal query key array in page/", () => {
+  for (const file of relFiles().filter((f) => f.startsWith("page/"))) {
+    const content = fs.readFileSync(path.join(chatDir, file), "utf-8");
+    assert.ok(!/queryKey\s*:\s*\[/.test(content), `${file} writes a query key by hand`);
+    if (/useQuery\s*\(/.test(content)) assert.ok(/chatKeys\./.test(content), `${file} uses useQuery without chatKeys`);
+  }
 });
 
 test("only i18n/languagePreference.ts mentions browser storage", () => {

@@ -87,24 +87,37 @@ test("build: the maths library never sits in the entry chunk or the page that lo
         assert.ok(!/^index-/.test(name), `${mode}: the library is in the entry chunk ${name}`);
       }
       if (mode === "production") {
-        // nothing in the app draws maths yet (6b-6 onward will), so nothing may carry the library or the maths stylesheet today
-        assert.equal(withLibrary.length, 0, "production: no chunk holds the library until a screen uses it");
-        assert.equal(files.filter((f) => f.endsWith(".css") && fs.readFileSync(f, "utf-8").includes(".cm-root")).length, 0, "production: nor the maths stylesheet");
+        // CHANGED DELIBERATELY in step 6b-6. Until then nothing in the app drew maths, so this said "no chunk holds the library".
+        // The chat page now draws maths (AnswerView with the shared plug-in), so production carries the library: in exactly one
+        // lazy chunk of its own, reached only by a dynamic reference, never by index.html and never inside the entry chunk
+        // (both are checked in the loop above). The maths stylesheet is imported by the loader, so it is built too.
+        assert.equal(withLibrary.length, 1, "production: exactly one chunk holds the library");
+        const libraryName = path.basename(withLibrary[0]).split(".").join("\\.");
+        const holders = files.filter((f) => f.endsWith(".js") && f !== withLibrary[0] && fs.readFileSync(f, "utf-8").includes(path.basename(withLibrary[0])));
+        assert.ok(holders.length >= 1, "production: some chunk loads the library chunk by a dynamic reference");
+        for (const holder of holders) {
+          assert.ok(!new RegExp(`\\bfrom\\s*["'][^"']*${libraryName}["']`).test(fs.readFileSync(holder, "utf-8")), `production: ${path.basename(holder)} must not import the library statically`);
+        }
+        assert.equal(files.filter((f) => f.endsWith(".css") && fs.readFileSync(f, "utf-8").includes(".cm-root")).length, 1, "production: the maths stylesheet is built once");
       } else {
         // the lab uses it: exactly one separate chunk holds the library, and the lab chunk does not
         assert.equal(withLibrary.length, 1, "development: exactly one chunk holds the library");
         const labChunks = files.filter((f) => f.endsWith(".js") && fs.readFileSync(f, "utf-8").includes("MATH_RENDERING_LAB_MARKER"));
         assert.equal(labChunks.length, 1);
         assert.notEqual(labChunks[0], withLibrary[0], "the lab chunk and the library chunk are different files");
-        const labText = fs.readFileSync(labChunks[0], "utf-8");
-        assert.ok(labText.includes(path.basename(withLibrary[0])), "the lab chunk loads the library chunk by a dynamic reference");
-        // the maths stylesheet is part of the page that uses maths (not of the entry chunk)
+        // CHANGED DELIBERATELY in step 6b-6: the chat page uses the same loader module as the lab, so the bundler now keeps that
+        // module in a chunk shared by both (no longer inside the lab chunk). So the rule is: SOME chunk (not the library) loads the
+        // library chunk by a dynamic reference, and no chunk imports it statically.
+        const holders = files.filter((f) => f.endsWith(".js") && f !== withLibrary[0] && fs.readFileSync(f, "utf-8").includes(path.basename(withLibrary[0])));
+        assert.ok(holders.length >= 1, "development: some chunk loads the library chunk by a dynamic reference");
+        // the maths stylesheet is imported by the loader module, so it follows the loader (built once)
         const cssWithMath = files.filter((f) => f.endsWith(".css") && fs.readFileSync(f, "utf-8").includes(".cm-root"));
-        assert.equal(cssWithMath.length, 1, "development: the maths stylesheet is built");
-        assert.ok(!/^index-/.test(path.basename(cssWithMath[0])), "and it is not in the entry stylesheet");
+        assert.equal(cssWithMath.length, 1, "development: the maths stylesheet is built once");
         // a static import would read: import ... from "./temml-HASH.js"; a dynamic reference is import("./temml-HASH.js") or a preload list
         const libraryName = path.basename(withLibrary[0]).split(".").join("\\.");
-        assert.ok(!new RegExp(`\\bfrom\\s*["'][^"']*${libraryName}["']`).test(labText), "and not by a static import");
+        for (const holder of holders) {
+          assert.ok(!new RegExp(`\\bfrom\\s*["'][^"']*${libraryName}["']`).test(fs.readFileSync(holder, "utf-8")), `${path.basename(holder)} must not import the library statically`);
+        }
       }
     } finally {
       fs.rmSync(outDir, { recursive: true, force: true });

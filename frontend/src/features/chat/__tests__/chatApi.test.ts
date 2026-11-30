@@ -5,6 +5,7 @@ import axios, { type InternalAxiosRequestConfig, type AxiosResponse } from "axio
 import {
   createChatApi,
   prepareQuestion,
+  questionLength,
   buildMessageBody,
   QUESTION_MAX_CHARS,
   FEEDBACK_COMMENT_MAX_CHARS,
@@ -222,4 +223,14 @@ test("ChatInputError carries a code and no input text", () => {
     assert.ok(!e.message.includes(CANARY));
     assert.ok(!JSON.stringify({ m: e.message, c: e.code }).includes(CANARY));
   }
+});
+
+// Step 6b-6: the composer's counter uses the same count as the rule in prepareQuestion (one place).
+test("questionLength: characters of the cleaned question, as prepareQuestion counts them", () => {
+  assert.equal(questionLength(""), 0);
+  assert.equal(questionLength("   \n\t "), 0);
+  assert.equal(questionLength("  what   is\n a prop  "), "what is a prop".length);
+  assert.equal(questionLength("😀".repeat(3)), 3);
+  assert.equal(questionLength("a".repeat(501)), 501);
+  for (const text of ["", "x", "a".repeat(500)]) if (text) assert.equal(questionLength(text), prepareQuestion(text).length);
 });

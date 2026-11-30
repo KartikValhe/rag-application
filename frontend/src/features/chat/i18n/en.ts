@@ -61,4 +61,17 @@ export const en: LabelTable = {
   "aria.sources.panel": "List of sources",
   "aria.status": "Answer status",
   "aria.code": "Code block",
+
+  "chat.title": "Study assistant",
+  "chat.skip": "Skip to the question box",
+  "chat.scopeHint": "Choose a class and a subject before your first question. You cannot change them once you have asked.",
+  "chat.noClasses.title": "You are not in a class yet",
+  "chat.noClasses.body": "Once you are added to a class, you can ask questions about its material here.",
+  "chat.disabled.title": "The study assistant is switched off",
+  "chat.otherPage": "Go to your student workspace",
+  "chat.notConnected": "Sending questions is not switched on yet.",
+  "status.working": "Working on your answer…",
+  "status.ready": "The answer is ready.",
+  "message.you": "You",
+  "aria.scope": "Class and subject",
 };

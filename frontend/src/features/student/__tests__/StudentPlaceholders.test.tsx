@@ -45,7 +45,7 @@ beforeEach(() => {
   vi.restoreAllMocks();
 });
 
-describe("5f-10a change 5: student class page promises no document list", () => {
+describe("5f-10a change 5: student class page promises no document list (chat link added in 6b-6)", () => {
   async function renderClassPage() {
     setUser(["student"]);
     vi.spyOn(academicApi, "getMyClasses").mockResolvedValue([
@@ -70,10 +70,37 @@ describe("5f-10a change 5: student class page promises no document list", () => 
     expect(screen.queryByText("Course Materials & Lecture Notes")).toBeNull();
   });
 
-  it("keeps one placeholder, about the Phase 6 chat only", async () => {
+  // CHANGED DELIBERATELY in step 6b-6. This test used to pin the "Phase 6 (Coming Soon)" placeholder card ("keeps one placeholder,
+  // about the Phase 6 chat only"). The chat page now exists and is the students' landing page, so the card promised something that
+  // is there. The card is replaced by a link into the chat page with THIS class preselected, and nothing on the page may still say
+  // "coming soon" or "Phase 6". The document-promise test above is unchanged.
+  it("replaces the Phase 6 placeholder with a link into the chat page, with this class preselected", async () => {
     await renderClassPage();
-    expect(screen.getByText("AI Academic Tutor & Chat")).toBeDefined();
-    expect(screen.getAllByText(/Phase 6/).length).toBeGreaterThan(0);
+    const link = screen.getByRole("link", { name: /ask about this class/i });
+    expect(link.getAttribute("href")).toBe("/chat?class=cls-1");
+    expect(screen.queryByText("AI Academic Tutor & Chat")).toBeNull();
+    expect(screen.queryByText(/Coming Soon/i)).toBeNull();
+    expect(document.body.textContent ?? "").not.toMatch(/Phase 6/);
+    expect(document.body.textContent ?? "").not.toMatch(/Unlocks in/i);
+  });
+
+  it("the chat link names the class it belongs to: another class gives another link", async () => {
+    setUser(["student"]);
+    vi.spyOn(academicApi, "getMyClasses").mockResolvedValue([
+      { id: "cls-1", name: "Class 10A", kind: "standard", subjects: [] },
+      { id: "cls-2", name: "Class 9B", kind: "standard", subjects: [] },
+    ] as never);
+    render(
+      <QueryClientProvider client={client()}>
+        <MemoryRouter initialEntries={["/student/classes/cls-2"]}>
+          <Routes>
+            <Route path="/student/classes/:classId" element={<StudentClassDetailPage />} />
+          </Routes>
+        </MemoryRouter>
+      </QueryClientProvider>
+    );
+    await screen.findByRole("heading", { name: "Class 9B", level: 1 });
+    expect(screen.getByRole("link", { name: /ask about this class/i }).getAttribute("href")).toBe("/chat?class=cls-2");
   });
 });
 

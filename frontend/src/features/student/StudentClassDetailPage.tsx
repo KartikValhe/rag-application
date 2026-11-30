@@ -13,6 +13,7 @@ import {
 } from "@/components/ui";
 import { academicApi } from "@/features/academic/api/academicApi";
 import { BookOpen, MessageSquare, ArrowLeft, Sparkles } from "lucide-react";
+import { chatPathForClass } from "@/features/chat/page/chatPaths";
 
 export const StudentClassDetailPage: React.FC = () => {
   const { classId } = useParams<{ classId: string }>();
@@ -117,37 +118,28 @@ export const StudentClassDetailPage: React.FC = () => {
           )}
         </div>
 
-        {/* Phase 6 placeholder only: students see no document list */}
-        <div className="pt-6 border-t border-border space-y-6">
-          <div className="flex items-center space-x-2">
-            <Sparkles className="w-5 h-5 text-warning" />
-            <h3 className="text-base font-semibold text-text">Upcoming Academic Capabilities</h3>
-          </div>
-
-          <div className="grid grid-cols-1 gap-6">
-            {/* Phase 6 AI Chat Placeholder */}
-            <Card className="border-border/80 bg-surface-muted/30 relative overflow-hidden">
-              <CardHeader>
-                <div className="flex items-center justify-between mb-2">
-                  <div className="p-2.5 bg-surface rounded-lg border border-border text-text-muted">
-                    <MessageSquare className="w-5 h-5" />
-                  </div>
-                  <Badge variant="info" size="sm">
-                    Phase 6 (Coming Soon)
-                  </Badge>
+        {/* Study assistant (step 6b-6): a link into the chat page with THIS class preselected. Students see no document list. */}
+        <div className="pt-6 border-t border-border">
+          <Card className="border-border/80 bg-surface-muted/30">
+            <CardHeader>
+              <div className="flex items-center justify-between mb-2">
+                <div className="p-2.5 bg-surface rounded-lg border border-border text-primary">
+                  <MessageSquare className="w-5 h-5" />
                 </div>
-                <CardTitle className="text-base">AI Academic Tutor & Chat</CardTitle>
-                <CardDescription>
-                  Interactive Retrieval-Augmented Assistant
-                </CardDescription>
-              </CardHeader>
-              <CardContent>
-                <p className="text-xs text-text-muted leading-relaxed">
-                  Ask questions, summarize chapters, and query lecture concepts directly against the verified course materials of this class. Unlocks in Phase 6.
-                </p>
-              </CardContent>
-            </Card>
-          </div>
+              </div>
+              <CardTitle className="text-base">Study Assistant</CardTitle>
+              <CardDescription>Ask questions about the course materials of this class.</CardDescription>
+            </CardHeader>
+            <CardContent>
+              <Link
+                to={chatPathForClass(currentClass.id)}
+                className="btn btn-primary min-h-[44px] inline-flex items-center gap-2 text-sm"
+              >
+                <Sparkles className="w-4 h-4" aria-hidden="true" />
+                <span>Ask about this class</span>
+              </Link>
+            </CardContent>
+          </Card>
         </div>
       </div>
     </AppShell>

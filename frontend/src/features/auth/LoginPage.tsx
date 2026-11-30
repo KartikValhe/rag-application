@@ -1,9 +1,10 @@
 import React, { useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, useLocation, useNavigate } from "react-router-dom";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import * as z from "zod";
 import { useAuth } from "./AuthContext";
+import { postLoginPath } from "./landing";
 import { Button, Input, Alert, ThemeToggle } from "@/components/ui";
 import { getTenantSlug } from "@/api/client";
 import { useTheme } from "@/theme/ThemeProvider";
@@ -22,6 +23,7 @@ export const LoginPage: React.FC = () => {
   const { tenantSlug, setTenantSlug } = useTheme();
   const { branding } = useBranding();
   const navigate = useNavigate();
+  const location = useLocation();
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [logoFailed, setLogoFailed] = useState<boolean>(false);
 
@@ -48,13 +50,9 @@ export const LoginPage: React.FC = () => {
         password: data.password,
         tenant_slug: data.tenantSlug,
       });
-      if (res.is_admin || res.roles?.includes("tenant_admin")) {
-        navigate("/admin");
-      } else if (res.roles?.includes("teacher")) {
-        navigate("/teacher/dashboard");
-      } else {
-        navigate("/student/dashboard");
-      }
+      // One place decides (landing.ts). A guard saved where the visitor was heading in location.state.from; only a student follows it.
+      const from = (location.state as { from?: unknown } | null)?.from;
+      navigate(postLoginPath({ isAdmin: res.is_admin, roles: res.roles }, from));
     } catch (err: unknown) {
       const axiosErr = err as { response?: { data?: { detail?: { message?: string } | string } } };
       const detail = axiosErr.response?.data?.detail;

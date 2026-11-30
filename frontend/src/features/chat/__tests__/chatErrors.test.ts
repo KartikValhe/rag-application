@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import {
   mapChatHttpError,
   mapChatStreamError,
+  mapChatErrorCode,
   fillRetrySlot,
   CHAT_ERROR_TABLE,
   DEFAULT_RETRY_AFTER_SECONDS,
@@ -265,4 +266,19 @@ test("retry codes in the table are exactly the five 429 codes plus the generic o
 test("fillRetrySlot replaces every {n}", () => {
   assert.equal(fillRetrySlot("wait {n} s, then {n}", 5), "wait 5 s, then 5");
   assert.equal(fillRetrySlot("no slot", 5), "no slot");
+});
+
+// Step 6b-6: the page keeps only a CODE in its turn state (the reducer stores codes), and shows the table text for it.
+test("mapChatErrorCode: a code of the table gives its row (http, stream and our own), anything else the generic row, never echoed", () => {
+  for (const code of ["chat_disabled", "stream_interrupted", "internal_error", "network_error", "unexpected_response", "rate_limited"]) {
+    const info = mapChatErrorCode(code);
+    assert.equal(info.code, code);
+    assert.deepEqual(info.text, { en: CHAT_ERROR_TEXTS[code].en, mr: CHAT_ERROR_TEXTS[code].mr });
+  }
+  const SENTINEL = "SENTINEL-CODE-TEXT";
+  for (const bad of ["stalled", `weird_${SENTINEL}`, "", "Chat_Disabled", "__proto__", "constructor", "toString", 5, null, undefined, {}, ["chat_disabled"]]) {
+    const info = mapChatErrorCode(bad);
+    assert.equal(info.code, "unknown_error", String(bad));
+    assert.ok(!JSON.stringify(info).includes(SENTINEL));
+  }
 });

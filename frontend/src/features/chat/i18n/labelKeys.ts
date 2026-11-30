@@ -74,6 +74,20 @@ export const LABEL_WHERE = {
   "aria.sources.panel": "Sources sheet (6b-8): label of the list of sources",
   "aria.status": "Streaming turn (6b-7): label of the live region that announces the answer state",
   "aria.code": "Answer text (6b-5b, every answer): accessible name of a scrollable, focusable code block inside an answer",
+
+  // ----- chat page (6b-6) -----
+  "chat.title": "Chat page (6b-6): page title (the h1) and the name of the assistant above each answer",
+  "chat.skip": "Chat page (6b-6): skip link, moves focus past the class and subject picker to the question box",
+  "chat.scopeHint": "Scope picker (6b-6): explains that class and subject are chosen before the first question and cannot be changed after it",
+  "chat.noClasses.title": "Chat page (6b-6): empty state title, the student is in no class",
+  "chat.noClasses.body": "Chat page (6b-6): empty state text, the student is in no class",
+  "chat.disabled.title": "Chat page (6b-6): title of the state shown when the study assistant is switched off for the organisation (503 chat_disabled); the explanation under it is the error table text",
+  "chat.otherPage": "Chat page (6b-6): link to the student's other main page, shown in the empty, switched-off and error states so the landing page is never a dead end",
+  "chat.notConnected": "Composer (6b-6): shown while sending is not connected yet (the stub controller); removed in 6b-7",
+  "status.working": "Status line for screen readers (6b-6): an answer is being prepared; announced once, never per token",
+  "status.ready": "Status line for screen readers (6b-6): the answer is complete; announced once",
+  "message.you": "Message list (6b-6): speaker label above the student's own question",
+  "aria.scope": "Scope picker (6b-6): accessible name of the class and subject group, also when it is read-only",
 } as const;
 
 export type LabelKey = keyof typeof LABEL_WHERE;

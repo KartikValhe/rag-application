@@ -17,6 +17,7 @@ import {
   User as UserIcon,
   Calendar,
   Clock,
+  MessageSquare,
 } from "lucide-react";
 import { cn } from "@/utils/cn";
 import { useAuth } from "@/features/auth/AuthContext";
@@ -184,6 +185,13 @@ export const Sidebar: React.FC<SidebarProps> = ({
       title: "Student Portal",
       roles: ["student"],
       items: [
+        // The students' landing page (6b-6): first in the list, shown to students only (the section is role-gated).
+        {
+          label: "Study Assistant",
+          href: "/chat",
+          icon: MessageSquare,
+          permission: "chat:use",
+        },
         {
           label: "Student Workspace",
           href: "/student/dashboard",

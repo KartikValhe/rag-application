@@ -6,6 +6,7 @@ import { getPlatformToken } from "@/api/client";
 import { Spinner } from "@/components/ui";
 import { AppShell } from "@/components/layout/AppShell";
 import { ForbiddenState } from "@/components/layout/ForbiddenState";
+import { postLoginPath } from "./landing";
 
 export const ProtectedRoute: React.FC<{ children: React.ReactNode }> = ({
   children,
@@ -134,9 +135,14 @@ export const TeacherRoute: React.FC<{
   return <>{children}</>;
 };
 
-export const StudentRoute: React.FC<{ children: React.ReactNode }> = ({
-  children,
-}) => {
+export const StudentRoute: React.FC<{
+  children: React.ReactNode;
+  /**
+   * Only users with the student role (step 6b-6, the chat page). Tenant admins, who may enter the other student pages, are refused
+   * here, and so are teachers: teacher and admin preview of the chat comes in a later step.
+   */
+  studentOnly?: boolean;
+}> = ({ children, studentOnly = false }) => {
   const { user, isAuthenticated, isLoading } = useAuth();
   const location = useLocation();
 
@@ -156,6 +162,20 @@ export const StudentRoute: React.FC<{ children: React.ReactNode }> = ({
     user?.isAdmin ||
     user?.roles?.includes("tenant_admin") ||
     user?.roles?.includes("student");
+
+  if (studentOnly && !user?.roles?.includes("student")) {
+    const isAdmin = user?.isAdmin || user?.roles?.includes("tenant_admin");
+    return (
+      <AppShell>
+        <ForbiddenState
+          title="Student Access Required (403)"
+          description="The study assistant is available to students only."
+          backPath={isAdmin ? "/admin" : "/teacher/dashboard"}
+          backLabel={isAdmin ? "Return to Admin Overview" : "Return to Teacher Portal"}
+        />
+      </AppShell>
+    );
+  }
 
   if (!isStudentOrAdmin) {
     return (
@@ -177,6 +197,7 @@ export const PublicRoute: React.FC<{ children: React.ReactNode }> = ({
   children,
 }) => {
   const { isAuthenticated, user, isLoading } = useAuth();
+  const location = useLocation();
 
   if (isLoading) {
     return (
@@ -187,13 +208,9 @@ export const PublicRoute: React.FC<{ children: React.ReactNode }> = ({
   }
 
   if (isAuthenticated) {
-    if (user?.isAdmin || user?.roles?.includes("tenant_admin")) {
-      return <Navigate to="/admin" replace />;
-    }
-    if (user?.roles?.includes("teacher")) {
-      return <Navigate to="/teacher/dashboard" replace />;
-    }
-    return <Navigate to="/student/dashboard" replace />;
+    // One place decides (landing.ts): admin, teacher or student page; a student with a saved deep link goes there.
+    const from = (location.state as { from?: unknown } | null)?.from;
+    return <Navigate to={postLoginPath(user, from)} replace />;
   }
 
   return <>{children}</>;

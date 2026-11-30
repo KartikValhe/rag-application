@@ -8,12 +8,19 @@ export interface AppShellProps {
   children: React.ReactNode;
   tenantName?: string;
   className?: string;
+  /**
+   * Full-height variant (the chat page, step 6b-6): the main area does not scroll and has no footer and no padding, so a page can
+   * pin its own bottom bar (the question box) and scroll only its own list. The shell is already h-dvh, so on a phone the page
+   * follows the dynamic viewport. Every other page keeps the default.
+   */
+  fullHeight?: boolean;
 }
 
 export const AppShell: React.FC<AppShellProps> = ({
   children,
   tenantName,
   className,
+  fullHeight = false,
 }) => {
   const { branding } = useBranding();
   const [isMobileOpen, setIsMobileOpen] = useState(false);
@@ -69,6 +76,9 @@ export const AppShell: React.FC<AppShellProps> = ({
             hamburgerRef={hamburgerRef}
           />
 
+          {fullHeight ? (
+            <main className={cn("flex-1 min-h-0 overflow-hidden flex flex-col focus:outline-none", className)}>{children}</main>
+          ) : (
           <main
             className={cn(
               "flex-1 overflow-y-auto overflow-x-hidden px-4 py-5 sm:px-6 sm:py-6 lg:px-8 focus:outline-none flex flex-col justify-between",
@@ -80,6 +90,7 @@ export const AppShell: React.FC<AppShellProps> = ({
                 {branding.footer_text || "© 2026 RAG Platform. All rights reserved."}
               </footer>
           </main>
+          )}
         </div>
       </div>
       );
