@@ -60,4 +60,5 @@ export const en: LabelTable = {
   "aria.history.list": "List of chats",
   "aria.sources.panel": "List of sources",
   "aria.status": "Answer status",
+  "aria.code": "Code block",
 };

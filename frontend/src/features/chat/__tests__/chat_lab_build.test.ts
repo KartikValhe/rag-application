@@ -11,6 +11,11 @@ import { spawnSync } from "node:child_process";
 
 const frontendDir = path.resolve(import.meta.dirname ?? ".", "../../../..");
 const LAB_MARKER = "CHAT_RENDER_LAB_MARKER";
+// Strings that live only in the lab's answer section and its sample data (step 6b-5b). They must not reach a production build either.
+const LAB_ONLY_MARKERS: Array<[string, string]> = [
+  ["src/features/chat/lab/AnswerRenderingLab.tsx", "ANSWER_RENDERING_LAB_MARKER"],
+  ["src/features/chat/lab/answerSamples.ts", "ANSWER_LAB_SAMPLES_MARKER"],
+];
 const labFile = path.join(frontendDir, "src/features/chat/lab/ChatLabPage.tsx");
 
 function listFiles(dir: string): string[] {
@@ -19,6 +24,7 @@ function listFiles(dir: string): string[] {
 
 test("source: the lab page carries the marker and App.tsx guards the route with import.meta.env.DEV", () => {
   assert.ok(fs.readFileSync(labFile, "utf-8").includes(LAB_MARKER), "the marker must be in the lab page");
+  for (const [file, marker] of LAB_ONLY_MARKERS) assert.ok(fs.readFileSync(path.join(frontendDir, file), "utf-8").includes(marker), `${marker} must be in ${file}`);
   const app = fs.readFileSync(path.join(frontendDir, "src/App.tsx"), "utf-8");
   assert.match(app, /import\.meta\.env\.DEV\s*\?\s*React\.lazy\(\(\)\s*=>\s*import\(["']@\/features\/chat\/lab\/ChatLabPage["']\)\)\s*:\s*null/);
   assert.equal((app.match(/chat-lab/g) ?? []).length, 1, "the route path appears once");
@@ -42,6 +48,7 @@ test("build: a production build has no trace of the lab", { timeout: 240_000 }, 
       const text = fs.readFileSync(file, "utf-8");
       assert.ok(!text.includes(LAB_MARKER), `${path.basename(file)} contains the lab marker`);
       assert.ok(!text.includes("chat-lab"), `${path.basename(file)} contains the lab route`);
+      for (const [, marker] of LAB_ONLY_MARKERS) assert.ok(!text.includes(marker), `${path.basename(file)} contains ${marker}`);
     }
   } finally {
     fs.rmSync(outDir, { recursive: true, force: true });

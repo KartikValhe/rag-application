@@ -64,4 +64,5 @@ export const mr: LabelTable = {
   "aria.history.list": "चॅटची यादी",
   "aria.sources.panel": "स्रोतांची यादी",
   "aria.status": "उत्तराची स्थिती",
+  "aria.code": "कोड ब्लॉक",
 };

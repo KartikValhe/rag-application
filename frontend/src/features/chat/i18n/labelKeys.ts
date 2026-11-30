@@ -73,6 +73,7 @@ export const LABEL_WHERE = {
   "aria.history.list": "History sheet (6b-10): label of the list of chats",
   "aria.sources.panel": "Sources sheet (6b-8): label of the list of sources",
   "aria.status": "Streaming turn (6b-7): label of the live region that announces the answer state",
+  "aria.code": "Answer text (6b-5b, every answer): accessible name of a scrollable, focusable code block inside an answer",
 } as const;
 
 export type LabelKey = keyof typeof LABEL_WHERE;

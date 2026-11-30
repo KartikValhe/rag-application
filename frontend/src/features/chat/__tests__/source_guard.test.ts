@@ -62,11 +62,25 @@ const MARKDOWN_RULES: Array<{ name: string; re: RegExp }> = [
   { name: "html_string", re: /createElement|DOMParser|\.parseFromString|\.setAttribute|\.srcdoc/ },
 ];
 
+// The answer renderer (step 6b-5b, render/) and the lab are React files, but they too never run code from a string, never
+// reach the network and never build HTML or DOM by hand. These rules apply to every file under render/ and lab/ (the markdown/
+// rules minus the ban on React). Only render/ also bans any attribute that could carry an address, a style, an id, a role or
+// an event handler: the renderer's attributes come from its own constants.
+export const RENDER_DIRS = ["render/", "lab/"];
+const RENDER_RULES = MARKDOWN_RULES.filter((r) => r.name !== "react");
+const RENDER_ONLY_DIR = "render/";
+const RENDER_ONLY_RULES: Array<{ name: string; re: RegExp }> = [
+  { name: "banned_attribute", re: /\b(href|src|srcSet|style|role|id|dir|htmlFor|target|rel|download|action|formAction|dangerouslySetInnerHTML|on[A-Z][A-Za-z]*)\s*=\s*[{"'`]/ },
+  { name: "spread_props", re: /<[A-Za-z][A-Za-z0-9.]*\s[^<>]*\{\s*\.\.\./ },
+];
+
 export function scanSource(text: string, relFile = ""): string[] {
   const isStorageFile = relFile === STORAGE_FILE;
   const found = RULES.filter((r) => !(isStorageFile && r.storage) && r.re.test(text)).map((r) => r.name);
   if (isStorageFile) found.push(...scanStorageFile(text));
   if (relFile.startsWith(MARKDOWN_DIR)) found.push(...MARKDOWN_RULES.filter((r) => r.re.test(text)).map((r) => r.name));
+  if (RENDER_DIRS.some((d) => relFile.startsWith(d))) found.push(...RENDER_RULES.filter((r) => r.re.test(text)).map((r) => r.name));
+  if (relFile.startsWith(RENDER_ONLY_DIR)) found.push(...RENDER_ONLY_RULES.filter((r) => r.re.test(text)).map((r) => r.name));
   return [...new Set(found)];
 }
 
@@ -210,6 +224,77 @@ test("markdown/ self-test: only sibling imports are allowed, in every import for
   assert.deepEqual(importSpecifiers("const important = 1; // not an import"), []);
 });
 
+test("render/ and lab/ self-test: the renderer rules catch every banned pattern, only in those folders", () => {
+  const everywhere: Array<[string, string]> = [
+    ["eval", "eval(code)"],
+    ["new_function", "const f = new Function('return 1')"],
+    ["fetch", "await fetch(url)"],
+    ["network_api", "new XMLHttpRequest()"],
+    ["dom", "document.body"],
+    ["html_string", "document.createElement('a')"],
+    ["innerHTML", "el.innerHTML = x"],
+    ["dangerouslySetInnerHTML", "<div dangerouslySetInnerHTML={{__html: x}} />"],
+    ["console", "console.log(x)"],
+    ["localStorage", "localStorage.getItem('a')"],
+    ["document.write", "document.write(x)"],
+  ];
+  for (const dir of RENDER_DIRS) {
+    for (const [rule, code] of everywhere) assert.ok(scanSource(code, `${dir}X.tsx`).includes(rule), `${dir} ${rule}`);
+  }
+  for (const [rule, code] of everywhere.slice(0, 5)) assert.ok(!scanSource(code, "stream/streamClient.ts").includes(rule), `${rule} must not be banned outside render/ and lab/`);
+  assert.ok(!scanSource("import React from 'react'; const x = <p>{t}</p>;", "render/X.tsx").includes("react"), "React is allowed in render/");
+  assert.deepEqual(scanSource("const text = a.slice(0, 3); // fetched later, evaluation, imports, windows", "render/X.tsx"), []);
+});
+
+test("render/ self-test: no attribute may carry an address, style, id, role, handler or spread props", () => {
+  const bad = [
+    "<a href={x}>t</a>",
+    '<img src="x" />',
+    `<p ${"style"}={s}>t</p>`, // written in two parts: check-styles would flag the literal text
+    '<p role="button">t</p>',
+    "<p id={x}>t</p>",
+    "<p onClick={f}>t</p>",
+    "<p dir={d}>t</p>",
+    "<p {...props}>t</p>",
+    "<ol start={n} {...rest}>t</ol>",
+  ];
+  for (const code of bad) assert.notDeepEqual(scanSource(code, "render/X.tsx"), [], code);
+  for (const code of bad.slice(0, 5)) assert.deepEqual(scanSource(code, "lab/X.tsx").filter((r) => r === "banned_attribute" || r === "spread_props"), [], `lab may use ${code}`);
+  const ok = ["<p className={CLS.p} lang={lang}>t</p>", "<ol start={n} className={CLS.ol}>t</ol>", "<pre tabIndex={0} aria-label={label}>t</pre>", '<span data-math="fallback">t</span>'];
+  for (const code of ok) assert.deepEqual(scanSource(code, "render/X.tsx"), [], code);
+});
+
+test("the renderer files and the lab are found, are .tsx where they hold JSX, and pass every rule", () => {
+  const files = relFiles();
+  for (const expected of ["render/AnswerView.tsx", "render/blockSignature.ts", "render/answerStyles.ts", "lab/ChatLabPage.tsx", "lab/AnswerRenderingLab.tsx", "lab/answerSamples.ts"]) {
+    assert.ok(files.includes(expected), `${expected} must exist and be scanned`);
+  }
+  const scanned = files.filter((f) => RENDER_DIRS.some((d) => f.startsWith(d)));
+  assert.ok(scanned.filter((f) => f.endsWith(".tsx")).length >= 3, "the .tsx files must be scanned");
+  for (const file of scanned) {
+    const content = fs.readFileSync(path.join(chatDir, file), "utf-8");
+    assert.deepEqual(scanSource(content, file), [], `${file} breaks a renderer rule`);
+  }
+});
+
+function renderImportAllowed(spec: string): boolean {
+  return spec === "react" || spec.startsWith("./") || spec.startsWith("../markdown/") || spec.startsWith("../i18n/");
+}
+
+test("render/ imports only react, the parser, the labels and its own siblings", () => {
+  const files = relFiles().filter((f) => f.startsWith("render/"));
+  assert.ok(files.length >= 3);
+  for (const file of files) {
+    const content = fs.readFileSync(path.join(chatDir, file), "utf-8");
+    assert.deepEqual(importSpecifiers(content).filter((spec) => !renderImportAllowed(spec)), [], `${file} imports something outside the allowed set`);
+  }
+});
+
+test("render/ import self-test: a library, the network layer or storage in render/ would be found", () => {
+  for (const spec of ["katex", "temml", "axios", "../api/chatApi.ts", "../stream/streamClient.ts", "dompurify", "react-dom/server", "@/api/client"]) assert.ok(!renderImportAllowed(spec), spec);
+  for (const spec of ["react", "./blockSignature.ts", "../markdown/ast.ts", "../i18n/useChatLabels"]) assert.ok(renderImportAllowed(spec), spec);
+});
+
 // Source files and test data must not hold invisible characters: a raw bidi override or zero-width character in a
 // file can hide what the code does. Tests write such characters with escapes.
 const INVISIBLE_RANGES: Array<[number, number]> = [[0, 8], [11, 12], [14, 31], [127, 159], [0x200b, 0x200f], [0x2028, 0x2029], [0x202a, 0x202e], [0x2066, 0x2069], [0xfeff, 0xfeff]];
@@ -226,15 +311,15 @@ test("invisible characters self-test: control, zero-width and bidi characters ar
   assert.equal(invisibleCharAt("plain text\n\t and क्ष Devanagari"), -1);
 });
 
-test("markdown/ sources and the markdown test files hold no raw invisible characters", () => {
-  const files = relFiles().filter((f) => f.startsWith(MARKDOWN_DIR)).map((f) => path.join(chatDir, f));
+test("markdown/, render/ and lab/ sources and the markdown and answer test files hold no raw invisible characters", () => {
+  const files = relFiles().filter((f) => f.startsWith(MARKDOWN_DIR) || RENDER_DIRS.some((d) => f.startsWith(d))).map((f) => path.join(chatDir, f));
   const testsDir = path.join(chatDir, "__tests__");
   for (const dir of [testsDir, path.join(testsDir, "fixtures")]) {
     for (const entry of fs.readdirSync(dir)) {
-      if (/^markdown.*\.ts$/.test(entry) || (dir.endsWith("fixtures") && entry.endsWith(".ts"))) files.push(path.join(dir, entry));
+      if (/^(markdown.*\.ts|answer_.*\.tsx)$/.test(entry) || (dir.endsWith("fixtures") && entry.endsWith(".ts"))) files.push(path.join(dir, entry));
     }
   }
-  assert.ok(files.length >= 12, "the files must be found");
+  assert.ok(files.length >= 20, "the files must be found");
   for (const file of files) {
     const at = invisibleCharAt(fs.readFileSync(file, "utf-8"));
     assert.equal(at, -1, `${path.relative(chatDir, file)} holds a raw invisible character (write it as an escape)`);
