@@ -1,10 +1,11 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import * as z from "zod";
 import { useAuth } from "./AuthContext";
 import { postLoginPath } from "./landing";
+import { clearLoggedOutMark } from "./loginRedirect";
 import { Button, Input, Alert, ThemeToggle } from "@/components/ui";
 import { getTenantSlug } from "@/api/client";
 import { useTheme } from "@/theme/ThemeProvider";
@@ -24,6 +25,10 @@ export const LoginPage: React.FC = () => {
   const { branding } = useBranding();
   const navigate = useNavigate();
   const location = useLocation();
+  // The login page is on screen: a visitor who opens a protected page from now on is saved as before (fix 6b-6b).
+  useEffect(() => {
+    clearLoggedOutMark();
+  }, []);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [logoFailed, setLogoFailed] = useState<boolean>(false);
 

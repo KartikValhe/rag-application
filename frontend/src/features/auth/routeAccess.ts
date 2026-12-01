@@ -1,0 +1,97 @@
+// Which signed-in role may open which in-app area (fix 6b-6b). Pure: no React, no router, no imports, so node:test can run it.
+//
+// This is the ONE place that says who may open a page. The route guards in guards.tsx call the role predicates below (they no
+// longer repeat the role lists), and landing.ts uses ROUTE_ACCESS to decide whether a saved deep link may be followed.
+// A test reads App.tsx and fails when a guarded route is missing here or has another guard than the one written here.
+// Default is deny: a path that is not in the table is not allowed.
+
+export interface AccessUser {
+  isAdmin?: boolean;
+  roles?: string[];
+}
+
+type MaybeUser = AccessUser | null | undefined;
+
+/** A tenant admin (the flag or the role). */
+export function isAdminUser(user: MaybeUser): boolean {
+  return Boolean(user?.isAdmin || user?.roles?.includes("tenant_admin"));
+}
+
+export function isTeacherRole(user: MaybeUser): boolean {
+  return Boolean(user?.roles?.includes("teacher"));
+}
+
+export function isStudentRole(user: MaybeUser): boolean {
+  return Boolean(user?.roles?.includes("student"));
+}
+
+export function isTeacherOrAdminUser(user: MaybeUser): boolean {
+  return isAdminUser(user) || isTeacherRole(user);
+}
+
+export function isStudentOrAdminUser(user: MaybeUser): boolean {
+  return isAdminUser(user) || isStudentRole(user);
+}
+
+/** The guard that protects a route: AdminRoute, TeacherRoute, StudentRoute, StudentRoute studentOnly, ProtectedRoute. */
+export type RouteGuard = "admin" | "teacher" | "student" | "studentOnly" | "member";
+
+export const GUARD_RULES: Readonly<Record<RouteGuard, (user: MaybeUser) => boolean>> = {
+  admin: isAdminUser,
+  teacher: isTeacherOrAdminUser,
+  student: isStudentOrAdminUser,
+  studentOnly: isStudentRole,
+  member: (user) => user != null,
+};
+
+/** Every guarded route of App.tsx. ":name" matches one non-empty segment. Public, platform and development routes are absent on purpose. */
+export const ROUTE_ACCESS: ReadonlyArray<{ readonly path: string; readonly guard: RouteGuard }> = [
+  { path: "/admin", guard: "admin" },
+  { path: "/admin/roles", guard: "admin" },
+  { path: "/admin/academic", guard: "admin" },
+  { path: "/admin/enrollments", guard: "admin" },
+  { path: "/admin/assignments", guard: "admin" },
+  { path: "/admin/users", guard: "admin" },
+  { path: "/admin/audit", guard: "admin" },
+  { path: "/admin/branding", guard: "admin" },
+  { path: "/admin/timetables", guard: "admin" },
+  { path: "/admin/schedule", guard: "admin" },
+  { path: "/admin/materials", guard: "admin" },
+  { path: "/admin/materials/usage", guard: "admin" },
+  { path: "/admin/materials/:documentId", guard: "admin" },
+  { path: "/dashboard", guard: "member" },
+  { path: "/teacher/dashboard", guard: "teacher" },
+  { path: "/teacher/classes", guard: "teacher" },
+  { path: "/teacher/classes/:classId", guard: "teacher" },
+  { path: "/teacher/schedule", guard: "teacher" },
+  { path: "/teacher/timetables", guard: "teacher" },
+  { path: "/teacher/materials", guard: "teacher" },
+  { path: "/teacher/materials/:documentId", guard: "teacher" },
+  { path: "/student/dashboard", guard: "student" },
+  { path: "/student/classes", guard: "student" },
+  { path: "/student/classes/:classId", guard: "student" },
+  { path: "/student/schedule", guard: "student" },
+  { path: "/chat", guard: "studentOnly" },
+];
+
+const PARAM_VALUE = /^[A-Za-z0-9_-]{1,128}$/;
+
+function matches(pattern: string, segments: string[]): boolean {
+  const parts = pattern.split("/").slice(1);
+  if (parts.length !== segments.length) return false;
+  return parts.every((part, i) => (part.startsWith(":") ? PARAM_VALUE.test(segments[i]) : part === segments[i]));
+}
+
+/**
+ * May this signed-in user open this path? `pathname` is the path part only (no query, no hash). Whole segments are compared,
+ * never prefixes, so "/chatter" is not "/chat". Anything odd (no leading slash, an empty segment, a dot segment, a percent
+ * sign, a backslash, a space or control character) is refused, and so is every path that is not in the table.
+ */
+export function canOpenPath(user: MaybeUser, pathname: unknown): boolean {
+  if (typeof pathname !== "string" || !pathname.startsWith("/") || pathname.length > 2048) return false;
+  if (/[\s\u0000-\u001f\u007f\\%]/.test(pathname)) return false;
+  const segments = pathname.slice(1).split("/");
+  if (segments.some((s) => s === "" || s === "." || s === "..")) return false;
+  const rule = ROUTE_ACCESS.find((entry) => matches(entry.path, segments));
+  return rule !== undefined && GUARD_RULES[rule.guard](user);
+}

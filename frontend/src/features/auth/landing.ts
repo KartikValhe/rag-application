@@ -1,8 +1,11 @@
-// Where a signed-in user lands (step 6b-6). Pure: no React, no router, no imports, so node:test can run it.
+// Where a signed-in user lands (step 6b-6). Pure: no React, no router, so node:test can run it. The only import is routeAccess.ts,
+// which says which role may open which page (fix 6b-6b: a saved link is followed only when the role may open it).
 //
 // Before 6b-6 this choice was written twice (LoginPage, PublicRoute) and was: admin to /admin, teacher to /teacher/dashboard,
 // everybody else to /student/dashboard. Only the student line changed: a student now lands on the chat page. Anybody who is not
 // admin, teacher or student (a user with no role) keeps the old fallback, because the chat page is for students only.
+
+import { canOpenPath, isAdminUser, isStudentRole, isTeacherRole } from "./routeAccess.ts";
 
 export const STUDENT_CHAT_PATH = "/chat";
 /** The student's other main page. The chat page links to it, and it never redirects back to the chat page. */
@@ -13,17 +16,12 @@ export interface LandingUser {
   roles?: string[];
 }
 
-function isAdmin(user: LandingUser | null | undefined): boolean {
-  return Boolean(user?.isAdmin || user?.roles?.includes("tenant_admin"));
-}
-
-function isTeacher(user: LandingUser | null | undefined): boolean {
-  return Boolean(user?.roles?.includes("teacher"));
-}
+const isAdmin = isAdminUser;
+const isTeacher = isTeacherRole;
 
 /** A student and nothing else: not an admin, not a teacher. */
 export function isStudentOnly(user: LandingUser | null | undefined): boolean {
-  return Boolean(user?.roles?.includes("student")) && !isAdmin(user) && !isTeacher(user);
+  return isStudentRole(user) && !isAdmin(user) && !isTeacher(user);
 }
 
 /** The default page of a signed-in user. Priority: admin, teacher, student, then the old fallback. */
@@ -65,6 +63,10 @@ export function safeDeepLink(from: unknown): string | null {
   if (full.length === 0 || full.length > MAX_LINK_CHARS) return null;
   if (/[\u0000-\u001f\u007f\\]/.test(full)) return null;
   if (!pathname.startsWith("/") || pathname.startsWith("//")) return null;
+  if (/[\s%]/.test(pathname) || /\s/.test(search + hash)) return null;
+  if (search !== "" && (!search.startsWith("?") || search.includes("#"))) return null;
+  if (hash !== "" && !hash.startsWith("#")) return null;
+  if (pathname.split("/").slice(1).some((s) => s === "" || s === "." || s === "..")) return null;
   for (const bad of NEVER_SAVED) {
     if (pathname === bad || (bad !== "/" && pathname.startsWith(`${bad}/`))) return null;
   }
@@ -72,10 +74,14 @@ export function safeDeepLink(from: unknown): string | null {
 }
 
 /**
- * The page after a successful sign-in. A student who was heading somewhere goes there (the link wins); everyone else goes to
- * their landing page. Teachers and admins ignore a saved link, as they always did.
+ * The page after a successful sign-in. A student who was heading somewhere goes there, but only when a student may open that
+ * page (fix 6b-6b); otherwise, and with no link, the chat page, silently. Everyone else goes to their landing page: teachers
+ * and admins ignore a saved link, as they always did.
  */
 export function postLoginPath(user: LandingUser | null | undefined, from: unknown): string {
-  if (isStudentOnly(user)) return safeDeepLink(from) ?? STUDENT_CHAT_PATH;
-  return landingPath(user);
+  if (!isStudentOnly(user)) return landingPath(user);
+  const link = safeDeepLink(from);
+  if (link === null) return STUDENT_CHAT_PATH;
+  const cut = link.search(/[?#]/);
+  return canOpenPath(user, cut === -1 ? link : link.slice(0, cut)) ? link : STUDENT_CHAT_PATH;
 }

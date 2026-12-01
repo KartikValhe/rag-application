@@ -3,6 +3,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { authApi, LoginPayload, RegisterPayload } from "@/api/auth";
 import { getAccessToken, setAccessToken } from "@/api/client";
 import { chatSession } from "@/features/chat/session/chatSession";
+import { clearLoggedOutMark, markLoggedOutByUser } from "./loginRedirect";
 
 export interface AuthUser {
   id: string;
@@ -92,6 +93,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       const resolvedRoles = roles || (res.is_admin ? ["tenant_admin"] : []);
       // A new sign-in starts from an empty cache: a session that ended without a logout call (expired token) must leave nothing
       // behind for the next person on this browser (step 6b-6).
+      clearLoggedOutMark();
       queryClient.clear();
       // The same for a running chat stream and the maths cache of the previous person (step 6b-7).
       chatSession.end();
@@ -119,6 +121,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   };
 
   const logout = async () => {
+    // The guards must not save the page the user is leaving as a link for the next sign-in on this tab (fix 6b-6b).
+    markLoggedOutByUser();
     setIsLoading(true);
     // A running chat stream stops now, not after the network round trip of the logout request (step 6b-7).
     chatSession.end();

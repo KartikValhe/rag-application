@@ -7,6 +7,8 @@ import { Spinner } from "@/components/ui";
 import { AppShell } from "@/components/layout/AppShell";
 import { ForbiddenState } from "@/components/layout/ForbiddenState";
 import { postLoginPath } from "./landing";
+import { loginRedirectState } from "./loginRedirect";
+import { isAdminUser, isStudentOrAdminUser, isStudentRole, isTeacherOrAdminUser, isTeacherRole } from "./routeAccess";
 
 export const ProtectedRoute: React.FC<{ children: React.ReactNode }> = ({
   children,
@@ -23,7 +25,7 @@ export const ProtectedRoute: React.FC<{ children: React.ReactNode }> = ({
   }
 
   if (!isAuthenticated) {
-    return <Navigate to="/login" state={{ from: location }} replace />;
+    return <Navigate to="/login" state={loginRedirectState(location)} replace />;
   }
 
   return <>{children}</>;
@@ -46,13 +48,11 @@ export const AdminRoute: React.FC<{
   }
 
   if (!isAuthenticated) {
-    return <Navigate to="/login" state={{ from: location }} replace />;
+    return <Navigate to="/login" state={loginRedirectState(location)} replace />;
   }
 
-  const isAdmin = user?.isAdmin || user?.roles?.includes("tenant_admin");
-
-  if (!isAdmin) {
-    const isTeacher = user?.roles?.includes("teacher");
+  if (!isAdminUser(user)) {
+    const isTeacher = isTeacherRole(user);
     return (
       <AppShell>
         <ForbiddenState
@@ -98,15 +98,10 @@ export const TeacherRoute: React.FC<{
   }
 
   if (!isAuthenticated) {
-    return <Navigate to="/login" state={{ from: location }} replace />;
+    return <Navigate to="/login" state={loginRedirectState(location)} replace />;
   }
 
-  const isTeacherOrAdmin =
-    user?.isAdmin ||
-    user?.roles?.includes("tenant_admin") ||
-    user?.roles?.includes("teacher");
-
-  if (!isTeacherOrAdmin) {
+  if (!isTeacherOrAdminUser(user)) {
     return (
       <AppShell>
         <ForbiddenState
@@ -155,16 +150,11 @@ export const StudentRoute: React.FC<{
   }
 
   if (!isAuthenticated) {
-    return <Navigate to="/login" state={{ from: location }} replace />;
+    return <Navigate to="/login" state={loginRedirectState(location)} replace />;
   }
 
-  const isStudentOrAdmin =
-    user?.isAdmin ||
-    user?.roles?.includes("tenant_admin") ||
-    user?.roles?.includes("student");
-
-  if (studentOnly && !user?.roles?.includes("student")) {
-    const isAdmin = user?.isAdmin || user?.roles?.includes("tenant_admin");
+  if (studentOnly && !isStudentRole(user)) {
+    const isAdmin = isAdminUser(user);
     return (
       <AppShell>
         <ForbiddenState
@@ -177,7 +167,7 @@ export const StudentRoute: React.FC<{
     );
   }
 
-  if (!isStudentOrAdmin) {
+  if (!isStudentOrAdminUser(user)) {
     return (
       <AppShell>
         <ForbiddenState
