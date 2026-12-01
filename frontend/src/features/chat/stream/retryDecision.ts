@@ -11,7 +11,8 @@
 //  - Double click or second tab: the contract gives a 409, or a 429 chat_stream_in_progress while the first
 //    request is still starting; the server never starts a second answer. The UI should not rely on that and
 //    should simply ignore a click while a turn is active.
-import { DEFAULT_RETRY_AFTER_SECONDS, type ChatErrorInfo } from "../errors/chatErrors.ts";
+import type { ChatErrorInfo } from "../errors/chatErrors.ts";
+import { waitSecondsFor } from "../limits/waitPolicy.ts";
 import type { StreamResult } from "./streamClient.ts";
 
 /** Section 7 and B120: while the stored answer of a 409 is still pending, look again after this many seconds. */
@@ -103,7 +104,7 @@ const copy = (row: RetryDecision): RetryDecision => ({ ...row });
 function httpDecision(error: ChatErrorInfo): RetryDecision {
   switch (HTTP_CLASS[error.code] ?? "nothing") {
     case "wait":
-      return { ...copy(FIXED.wait_and_resend), waitSeconds: error.retryAfterSeconds ?? DEFAULT_RETRY_AFTER_SECONDS };
+      return { ...copy(FIXED.wait_and_resend), waitSeconds: waitSecondsFor(error) };
     case "edit":
       return copy(FIXED.edit_and_ask);
     case "stored":

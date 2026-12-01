@@ -20,6 +20,12 @@ export interface ModalProps {
   initialFocusRef?: React.RefObject<HTMLElement>;
   /** Id of a visible heading inside the children that names the dialog, for dialogs that pass no title. */
   labelledBy?: string;
+  /** "alertdialog" for a question the person must answer (a confirmation). Default "dialog". */
+  role?: "dialog" | "alertdialog";
+  /** Id of the text inside that describes the dialog (an alert dialog should have one). */
+  describedBy?: string;
+  /** Accessible name of the close button (default English; a caller with a language passes its own). */
+  closeLabel?: string;
 }
 
 export const Modal: React.FC<ModalProps> = ({
@@ -34,6 +40,9 @@ export const Modal: React.FC<ModalProps> = ({
   className,
   initialFocusRef,
   labelledBy,
+  role = "dialog",
+  describedBy,
+  closeLabel = "Close dialog",
 }) => {
   const titleId = useId();
   const modalRef = useRef<HTMLDivElement>(null);
@@ -56,9 +65,10 @@ export const Modal: React.FC<ModalProps> = ({
 
   return (
     <div
-      role="dialog"
+      role={role}
       aria-modal="true"
       aria-labelledby={title ? titleId : labelledBy}
+      aria-describedby={describedBy}
       className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-6 overflow-hidden"
     >
       {/* Backdrop */}
@@ -88,7 +98,7 @@ export const Modal: React.FC<ModalProps> = ({
                 type="button"
                 onClick={onClose}
                 className="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-md text-text-subtle hover:bg-surface-hover hover:text-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary shrink-0 cursor-pointer"
-                aria-label="Close dialog"
+                aria-label={closeLabel}
               >
                 <X className="h-5 w-5" />
               </button>

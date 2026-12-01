@@ -24,20 +24,22 @@
 //
 // Privacy: the question and the answer live in this object's memory only. No log, no storage. An error that comes from the
 // network layer is mapped to a code of the error table before it is kept; the raw error is dropped.
-import type { MessageItem, MessageListItem } from "../api/chatRestSchemas.ts";
+import type { FeedbackItem, MessageItem, MessageListItem } from "../api/chatRestSchemas.ts";
 import { normalizeOutcome } from "../api/chatSchemas.ts";
 import { mapChatErrorCode, mapChatHttpError, type ChatErrorInfo } from "../errors/chatErrors.ts";
-import { waitSecondsFor } from "../limits/waitPolicy.ts";
+import { hasCountdown, waitSecondsFor } from "../limits/waitPolicy.ts";
 import { initialTurnState, turnReducer } from "../turn/reducer.ts";
 import { NO_OFFERS, endFromError, endFromResult, endStopped, presentTurn, type TurnEnd, type TurnPresentation } from "../turn/presentTurn.ts";
 import type { TurnAction, TurnState } from "../turn/types.ts";
 import type { StartTurnParams, StreamCallbacks, StreamHandle, StreamResult } from "../stream/streamClient.ts";
+import { MESSAGES_MAX_LOADED, MESSAGES_PAGE_SIZE, isConversationId } from "../history/historyData.ts";
 import { createFrameCoalescer, type FrameScheduler } from "./frameCoalescer.ts";
 import { createPoller, type PollCheck } from "./pendingPoller.ts";
+import { pairMessages, type StoredPair } from "./storedPairs.ts";
 import { interruptedEnd, interruptedState, storedTurn } from "./storedTurn.ts";
 import type { Clock, Timers } from "./time.ts";
 import { createWaitCountdown, type WaitView } from "./waitCountdown.ts";
-import type { ChatScope, ChatTurnView } from "./types.ts";
+import type { ChatScope, ChatTurnView, StoredView } from "./types.ts";
 
 /** How many stored messages one check asks for. The answer being waited for is the newest row, so a short page holds it. */
 export const POLL_PAGE_LIMIT = 10;
@@ -51,7 +53,7 @@ export interface ChatTurnDeps {
   newId(): string;
   frames: FrameScheduler;
   /** GET /chat/conversations/{id}/messages (contract 3.3): the stored rows. Rejects like the network layer; the store maps and drops it. */
-  listMessages(conversationId: string, params: { limit?: number }): Promise<MessageListItem>;
+  listMessages(conversationId: string, params: { limit?: number; before?: string }): Promise<MessageListItem>;
   /** The clock of the countdown and the polling (wall-clock milliseconds). */
   clock: Clock;
   /** The timers of the countdown and the polling. */
@@ -67,6 +69,10 @@ export interface ChatTurnSnapshot {
   readonly wait: WaitView | null;
   /** The store is looking for the stored answer of the last turn ("Still working on your answer"). */
   readonly polling: boolean;
+  /** The conversation of this chat once it exists on the server (created here or opened from the history), else null. */
+  readonly conversationId: string | null;
+  /** Loading of a stored conversation (step 6b-10). */
+  readonly stored: StoredView;
 }
 
 export interface ChatTurnStore {
@@ -82,6 +88,14 @@ export interface ChatTurnStore {
   dispose(): void;
   /** Undo dispose (a development double mount). */
   attach(): void;
+  /** Open a stored conversation: load its newest messages (step 6b-10). Anything running before is dropped. */
+  open(conversationId: string): void;
+  /** Try again after a failed open. */
+  retryOpen(): void;
+  /** Load the next older page of the opened conversation. */
+  loadEarlier(): void;
+  /** A new chat: abort what runs, forget the conversation and the opened messages. The page asks the student first when a turn runs. */
+  newChat(): void;
   /** The tab is visible again: the countdown reads the clock at once and a pending poll runs now (still one at a time). */
   resume(): void;
 }
@@ -99,11 +113,16 @@ interface TurnRecord {
   run: number;
   /** The store is looking for this turn's stored answer: the turn shows "still working" and offers nothing. */
   polling: boolean;
+  /** The turn comes from a stored message pair, not from a question sent on this page. */
+  stored: boolean;
+  /** The caller's own rating of this answer, as the server holds it (a stored answer only). */
+  feedback: FeedbackItem | null;
   view: ChatTurnView | null;
 }
 
 const NO_PRESENTATION = presentTurn(initialTurnState, null);
-const EMPTY_SNAPSHOT: ChatTurnSnapshot = { turns: [], state: initialTurnState, presentation: NO_PRESENTATION, conversationStarted: false, wait: null, polling: false };
+const NO_STORED: StoredView = { phase: "none", error: null, hasEarlier: false, loadingEarlier: false, earlierError: null, capped: false };
+const EMPTY_SNAPSHOT: ChatTurnSnapshot = { turns: [], state: initialTurnState, presentation: NO_PRESENTATION, conversationStarted: false, wait: null, polling: false, conversationId: null, stored: NO_STORED };
 /** While a stored answer is being looked for there is no notice, no error row and no button: the page says "still working". */
 const POLLING_PRESENTATION: TurnPresentation = { notice: null, problem: null, offers: NO_OFFERS };
 
@@ -127,6 +146,14 @@ function publishing(action: TurnAction): "frame" | "result" | "now" {
 export function createChatTurnStore(deps: ChatTurnDeps): ChatTurnStore {
   let records: TurnRecord[] = [];
   let conversationId: string | null = null;
+  // A stored conversation (step 6b-10): the rows loaded so far, oldest first, and how loading stands.
+  let openId: string | null = null;
+  let storedPhase: StoredView["phase"] = "none";
+  let storedError: ChatErrorInfo | null = null;
+  let storedRows: MessageItem[] = [];
+  let hasEarlier = false;
+  let loadingEarlier = false;
+  let earlierError: ChatErrorInfo | null = null;
   let snapshot: ChatTurnSnapshot = EMPTY_SNAPSHOT;
   let disposed = false;
   // Bumped by reset() and dispose(): everything that started before is stale.
@@ -136,13 +163,13 @@ export function createChatTurnStore(deps: ChatTurnDeps): ChatTurnStore {
   function viewOf(rec: TurnRecord): ChatTurnView {
     if (rec.view === null) {
       const p = rec.polling ? POLLING_PRESENTATION : presentTurn(rec.state, rec.end);
-      rec.view = { id: rec.key, question: rec.question, turn: rec.state, notice: p.notice, problem: p.problem };
+      rec.view = { id: rec.key, question: rec.question, turn: rec.state, notice: p.notice, problem: p.problem, feedback: rec.feedback };
     }
     return rec.view;
   }
 
   function build(): ChatTurnSnapshot {
-    if (records.length === 0) return { ...EMPTY_SNAPSHOT, conversationStarted: conversationId !== null };
+    if (records.length === 0) return { ...EMPTY_SNAPSHOT, conversationStarted: conversationId !== null, conversationId, stored: storedView() };
     const last = records[records.length - 1];
     return {
       turns: records.map(viewOf),
@@ -151,6 +178,8 @@ export function createChatTurnStore(deps: ChatTurnDeps): ChatTurnStore {
       conversationStarted: conversationId !== null,
       wait: waitKey === last.key ? wait.view() : null,
       polling: last.polling,
+      conversationId,
+      stored: storedView(),
     };
   }
 
@@ -178,6 +207,8 @@ export function createChatTurnStore(deps: ChatTurnDeps): ChatTurnStore {
     stopWait();
     const end = rec.end;
     if (end === null || end.kind === "cancelled" || end.decision === null || end.decision.send !== "after_wait") return;
+    // The daily limit lasts hours: no countdown (step 6b-10). The error text says "try again later".
+    if (end.error !== null && !hasCountdown(end.error.code)) return;
     waitKey = rec.key;
     wait.start(waitSecondsFor(end.error));
   }
@@ -269,8 +300,6 @@ export function createChatTurnStore(deps: ChatTurnDeps): ChatTurnStore {
   /** Run one action through the reducer. `quiet` skips the publishing: the caller publishes once, after all its changes. */
   function apply(rec: TurnRecord, action: TurnAction, quiet = false): void {
     rec.state = turnReducer(rec.state, action);
-    // The reducer keeps the server's `message` of an error event. It is never shown (the error table is), and it is not kept here either.
-    if (rec.state.errorMessage !== null) rec.state = { ...rec.state, errorMessage: null };
     rec.view = null;
     if (quiet) return;
     const when = publishing(action);
@@ -292,7 +321,7 @@ export function createChatTurnStore(deps: ChatTurnDeps): ChatTurnStore {
   }
 
   function newRecord(question: string): TurnRecord {
-    return { key: deps.newId(), question, clientRequestId: deps.newId(), state: initialTurnState, end: null, handle: null, stopped: false, run: 0, polling: false, view: null };
+    return { key: deps.newId(), question, clientRequestId: deps.newId(), state: initialTurnState, end: null, handle: null, stopped: false, run: 0, polling: false, stored: false, feedback: null, view: null };
   }
 
   /** An error before the stream: keep its code, offer what the retry table allows. */
@@ -398,6 +427,106 @@ export function createChatTurnStore(deps: ChatTurnDeps): ChatTurnStore {
     });
   }
 
+  // ----- stored conversations (step 6b-10) -----
+
+  function storedView(): StoredView {
+    const capped = hasEarlier && storedRows.length >= MESSAGES_MAX_LOADED;
+    return { phase: storedPhase, error: storedError, hasEarlier: hasEarlier && !capped, loadingEarlier, earlierError, capped };
+  }
+
+  /** The turn of one stored pair. An existing record of the same key is reused, so a poll that runs for it is not broken. */
+  function recordFromPair(pair: StoredPair, existing: Map<string, TurnRecord>): { rec: TurnRecord; pendingId: string | null } {
+    const key = pair.answer?.id ?? pair.question?.id ?? deps.newId();
+    const known = existing.get(key);
+    if (known !== undefined) return { rec: known, pendingId: null };
+    const rec: TurnRecord = { key, question: pair.question?.content ?? "", clientRequestId: "", state: initialTurnState, end: null, handle: null, stopped: false, run: 0, polling: false, stored: true, feedback: pair.answer?.feedback ?? null, view: null };
+    if (pair.answer === null) {
+      // A question with no answer row: the turn died before the answer was written.
+      rec.state = interruptedState(initialTurnState);
+      rec.end = interruptedEnd();
+      return { rec, pendingId: null };
+    }
+    const stored = storedTurn(pair.answer, initialTurnState);
+    if (stored === null) {
+      // Still being written: the poller of step 6b-9 looks for it.
+      rec.state = { ...interruptedState(initialTurnState), messageId: pair.answer.id, route: pair.answer.route };
+      rec.end = interruptedEnd();
+      return { rec, pendingId: pair.answer.id };
+    }
+    rec.state = stored.state;
+    rec.end = stored.end;
+    return { rec, pendingId: null };
+  }
+
+  /** Build the stored part of the list from the rows, in front of the turns asked on this page. */
+  function rebuildStored(): void {
+    const existing = new Map(records.filter((r) => r.stored).map((r) => [r.key, r] as const));
+    const asked = records.filter((r) => !r.stored);
+    const built = pairMessages(storedRows, hasEarlier).map((pair) => recordFromPair(pair, existing));
+    records = [...built.map((b) => b.rec), ...asked];
+    for (const b of built) if (b.pendingId !== null) startPolling(b.rec, b.pendingId);
+  }
+
+  function clearStored(): void {
+    openId = null;
+    storedPhase = "none";
+    storedError = null;
+    storedRows = [];
+    hasEarlier = false;
+    loadingEarlier = false;
+    earlierError = null;
+  }
+
+  async function loadFirstPage(id: string): Promise<void> {
+    const myEpoch = epoch;
+    try {
+      const list = await deps.listMessages(id, { limit: MESSAGES_PAGE_SIZE });
+      if (disposed || epoch !== myEpoch) return;
+      storedRows = [...list.items];
+      hasEarlier = list.has_more;
+      conversationId = id;
+      storedPhase = "ready";
+      storedError = null;
+      rebuildStored();
+    } catch (err) {
+      if (disposed || epoch !== myEpoch) return;
+      // Mapped to a code at once; the raw error (it can carry the request) is dropped. A missing chat, a chat of somebody else and a
+      // chat that left the student's scope all look the same: one neutral state, and no code that could tell them apart.
+      const info = mapChatHttpError(err);
+      if (info.kind === "not_found" || info.kind === "permission") {
+        storedPhase = "not_found";
+        storedError = null;
+      } else {
+        storedPhase = "error";
+        storedError = info;
+      }
+    }
+    publish();
+  }
+
+  async function loadEarlierPage(): Promise<void> {
+    const myEpoch = epoch;
+    const id = conversationId;
+    const first = storedRows[0];
+    if (id === null || first === undefined) return;
+    loadingEarlier = true;
+    earlierError = null;
+    publish();
+    try {
+      const list = await deps.listMessages(id, { limit: MESSAGES_PAGE_SIZE, before: first.id });
+      if (disposed || epoch !== myEpoch) return;
+      storedRows = [...list.items, ...storedRows];
+      hasEarlier = list.has_more;
+      loadingEarlier = false;
+      rebuildStored();
+    } catch (err) {
+      if (disposed || epoch !== myEpoch) return;
+      loadingEarlier = false;
+      earlierError = mapChatHttpError(err);
+    }
+    publish();
+  }
+
   return {
     getSnapshot: () => snapshot,
 
@@ -414,6 +543,8 @@ export function createChatTurnStore(deps: ChatTurnDeps): ChatTurnStore {
       if (current !== null && isRunning(current.state)) return;
       // The countdown runs: Send is off until it ends, and the page does not offer it (the store does not rely on that).
       if (wait.counting()) return;
+      // A stored chat that is still loading (or failed to load) cannot be continued yet.
+      if (openId !== null && storedPhase !== "ready") return;
       abandonPolling();
       const rec = newRecord(question);
       records = [...records, rec];
@@ -461,6 +592,7 @@ export function createChatTurnStore(deps: ChatTurnDeps): ChatTurnStore {
       coalescer.cancel();
       records = [];
       conversationId = null;
+      clearStored();
       publish();
     },
 
@@ -473,6 +605,7 @@ export function createChatTurnStore(deps: ChatTurnDeps): ChatTurnStore {
       coalescer.cancel();
       records = [];
       conversationId = null;
+      clearStored();
       snapshot = EMPTY_SNAPSHOT;
       disposed = true;
     },
@@ -485,6 +618,46 @@ export function createChatTurnStore(deps: ChatTurnDeps): ChatTurnStore {
       if (disposed) return;
       wait.refresh();
       poller.nudge();
+    },
+
+    open(id) {
+      if (disposed) return;
+      // Whatever ran before belongs to another chat: everything that is in flight is stale from here on.
+      epoch += 1;
+      poller.cancel();
+      pollingRec = null;
+      stopWait();
+      abortAll();
+      coalescer.cancel();
+      records = [];
+      conversationId = null;
+      clearStored();
+      if (!isConversationId(id)) {
+        // The id is checked BEFORE any request: an invalid one shows the same neutral state as a chat that is not found.
+        storedPhase = "not_found";
+        publish();
+        return;
+      }
+      openId = id;
+      storedPhase = "loading";
+      publish();
+      void loadFirstPage(id);
+    },
+
+    retryOpen() {
+      if (disposed || storedPhase !== "error" || openId === null) return;
+      const id = openId;
+      this.open(id);
+    },
+
+    loadEarlier() {
+      if (disposed || storedPhase !== "ready" || !hasEarlier || loadingEarlier) return;
+      if (storedRows.length >= MESSAGES_MAX_LOADED) return;
+      void loadEarlierPage();
+    },
+
+    newChat() {
+      this.reset();
     },
   };
 }

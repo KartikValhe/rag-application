@@ -100,7 +100,8 @@ const MATH_EXTRA_RULES: Array<{ name: string; re: RegExp }> = [
 //  - no title attribute, no data attribute except the two test and structure markers, and every aria-label comes from the labels (t(...));
 //  - no network call of its own (the class list goes through the academic API in useScopeClasses.ts only, and errors are mapped
 //    in scopeData.ts before React sees them), and no reading of raw error fields in a component.
-export const PAGE_DIRS = ["page/", "controller/", "session/", SOURCES_DIR];
+export const HISTORY_DIRS = ["history/", "feedback/"];
+export const PAGE_DIRS = ["page/", "controller/", "session/", SOURCES_DIR, ...HISTORY_DIRS];
 const PAGE_RULES: Array<{ name: string; re: RegExp }> = [
   { name: "document_title", re: /document\s*\.\s*title/ },
   { name: "history_write", re: /\b(pushState|replaceState)\b/ },
@@ -111,6 +112,16 @@ const PAGE_RULES: Array<{ name: string; re: RegExp }> = [
   { name: "aria_label_not_from_labels", re: /aria-label\s*=\s*["']|aria-label\s*=\s*\{(?!\s*t\()/ },
   { name: "network_call", re: /\bfetch\b|\baxios\b|\bapiClient\b|XMLHttpRequest|WebSocket|sendBeacon|EventSource/ },
   { name: "raw_error_field", re: /\berr(or)?\s*\??\.\s*(message|response|stack|config|cause)\b|\.response\s*\??\.\s*data\b/ },
+];
+
+// History, delete and feedback (step 6b-10, history/ and feedback/): the page rules above apply, and on top of them student text (a chat
+// title, a feedback comment, a question) is never put into an attribute that could show it as a tooltip or send it somewhere: no
+// aria-*, alt, placeholder, href, to or value built from a title, comment, content or question. The delete button is named through
+// an id reference, never through the title.
+const HISTORY_RULES: Array<{ name: string; re: RegExp }> = [
+  { name: "student_text_in_attribute", re: /\b(aria-[a-z]+|alt|placeholder|href|to|value|defaultValue|name|lang)\s*=\s*\{(?!\s*t\()[^}]*\b(title|comment|content|question|text)\b/i },
+  { name: "use_mutation_with_raw_error", re: /\buseMutation\b/ },
+  { name: "query_key_literal", re: /queryKey\s*:\s*\[/ },
 ];
 
 // The sources panel and the number chips (step 6b-8, sources/). Everything in a citation is untrusted text from an uploaded document.
@@ -167,6 +178,7 @@ export function scanSource(text: string, relFile = ""): string[] {
   if (relFile.startsWith(RENDER_ONLY_DIR)) found.push(...RENDER_ONLY_RULES.filter((r) => r.re.test(text)).map((r) => r.name));
   if (relFile.startsWith(MATH_DIR)) found.push(...scanMathSource(text));
   if (PAGE_DIRS.some((d) => relFile.startsWith(d))) found.push(...PAGE_RULES.filter((r) => r.re.test(text)).map((r) => r.name));
+  if (HISTORY_DIRS.some((d) => relFile.startsWith(d))) found.push(...HISTORY_RULES.filter((r) => r.re.test(text)).map((r) => r.name));
   if (relFile.startsWith(SOURCES_DIR)) {
     found.push(...SOURCES_RULES.filter((r) => r.re.test(text)).map((r) => r.name));
     if (relFile !== ANSWER_VIEW_FILE && /\bAnswerView\b/.test(text)) found.push("sources_answer_view");
@@ -218,6 +230,36 @@ test("the scanner catches every forbidden pattern (it is not vacuous)", () => {
   assert.ok(scanSource("cache.clear()").includes("storage_method"));
   assert.ok(scanSource("store.clear()").includes("storage_method"));
   assert.ok(scanSource("otherMath.clear()").includes("storage_method"));
+});
+
+test("history/ and feedback/ self-test: the page rules and the student-text rules apply there, and only there", () => {
+  const samples: Array<[string, string]> = [
+    ["student_text_in_attribute", "<button aria-label={row.title}>x</button>"],
+    ["student_text_in_attribute", "<span aria-describedby={comment}>x</span>"],
+    ["student_text_in_attribute", "<img alt={chat.title} />"],
+    ["student_text_in_attribute", "<a href={`/chat/${title}`}>x</a>"],
+    ["student_text_in_attribute", "<textarea placeholder={content} />"],
+    ["title_attribute", '<span title="x">y</span>'],
+    ["title_attribute", "<span title={row.title}>y</span>"],
+    ["document_title", "document.title = row.title"],
+    ["navigate_call", "navigate(`/chat/${id}`)"],
+    ["network_call", "await fetch(url)"],
+    ["network_call", "apiClient.delete(url)"],
+    ["data_attribute", '<div data-title="x" />'],
+    ["use_mutation_with_raw_error", "const m = useMutation({ mutationFn })"],
+    ["query_key_literal", 'useQuery({ queryKey: ["chat", id] })'],
+    ["raw_error_field", "setText(err.message)"],
+    ["console", "console.log(comment)"],
+  ];
+  for (const [rule, code] of samples) {
+    assert.ok(scanSource(code, "history/HistoryPanel.tsx").includes(rule), `history: ${rule}`);
+    assert.ok(scanSource(code, "feedback/FeedbackControl.tsx").includes(rule), `feedback: ${rule}`);
+  }
+  // The new student-text rules are for these two folders: the answer renderer and the stream client are not held to them.
+  assert.ok(!scanSource("<span aria-label={row.title} />", "stream/streamClient.ts").includes("student_text_in_attribute"));
+  // What the folders really write is allowed: ids from useId, labels from t(), test ids, a Link built from an id.
+  assert.deepEqual(scanSource('<Link to={`/chat/${row.id}`} aria-describedby={titleId}><span id={titleId} data-testid="history-title">{row.title}</span></Link>', "history/HistoryPanel.tsx"), []);
+  assert.deepEqual(scanSource('<button aria-label={t("delete.action")}>x</button>', "history/HistoryPanel.tsx"), []);
 });
 
 test("markdown/ self-test: the pure-parser rules catch every banned pattern, and only inside markdown/", () => {
@@ -288,7 +330,7 @@ test("storage self-test: the one file may use storage for the one key only", () 
 
 test("features/chat has source files and none uses a forbidden pattern", () => {
   const files = relFiles();
-  for (const expected of ["sse/parseSse.ts", "api/chatSchemas.ts", "turn/reducer.ts", "turn/types.ts", STORAGE_FILE, "markdown/ast.ts", "markdown/parse.ts", "markdown/plainText.ts"]) {
+  for (const expected of ["history/historyData.ts", "history/HistoryPanel.tsx", "feedback/FeedbackControl.tsx", "feedback/feedbackRules.ts", "controller/storedPairs.ts", "page/ChatRoute.tsx", "sse/parseSse.ts", "api/chatSchemas.ts", "turn/reducer.ts", "turn/types.ts", STORAGE_FILE, "markdown/ast.ts", "markdown/parse.ts", "markdown/plainText.ts"]) {
     assert.ok(files.includes(expected), `${expected} must exist`);
   }
   for (const file of files) {

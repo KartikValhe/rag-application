@@ -30,9 +30,9 @@ const rows: Row[] = [
   { name: "429 stream in progress, header only", situation: { kind: "http_error", error: http(429, "chat_stream_in_progress", {}, { "retry-after": "12" }) }, expect: { send: "after_wait", clientRequestId: "reuse", waitSeconds: 12, reloadHistory: false } },
   { name: "429 busy, no number anywhere: default 30 s", situation: { kind: "http_error", error: http(429, "chat_busy") }, expect: { send: "after_wait", clientRequestId: "reuse", waitSeconds: 30, reloadHistory: false } },
   { name: "429 of an unknown code", situation: { kind: "http_error", error: http(429) }, expect: { send: "after_wait", clientRequestId: "reuse", waitSeconds: 30, reloadHistory: false } },
-  // 503 and 500 before the stream: the same id after a pause.
-  { name: "503 service_unavailable", situation: { kind: "http_error", error: http(503, "service_unavailable") }, expect: { send: "after_wait", clientRequestId: "reuse", waitSeconds: 30, reloadHistory: false } },
-  { name: "500 internal_error", situation: { kind: "http_error", error: http(500, "internal_error") }, expect: { send: "after_wait", clientRequestId: "reuse", waitSeconds: 30, reloadHistory: false } },
+  // 503 and 500 before the stream: the same id after a pause. The default pause is the one table of limits/waitPolicy.ts (6b-10, B150).
+  { name: "503 service_unavailable", situation: { kind: "http_error", error: http(503, "service_unavailable") }, expect: { send: "after_wait", clientRequestId: "reuse", waitSeconds: 60, reloadHistory: false } },
+  { name: "500 internal_error", situation: { kind: "http_error", error: http(500, "internal_error") }, expect: { send: "after_wait", clientRequestId: "reuse", waitSeconds: 15, reloadHistory: false } },
   { name: "503 chat_disabled: switched off, nothing to resend", situation: { kind: "http_error", error: http(503, "chat_disabled") }, expect: { send: "no", clientRequestId: "not_applicable", waitSeconds: 0, reloadHistory: false } },
   // 422 and 413: the text must change. A different question needs a NEW id (contract section 7).
   { name: "422 invalid_message", situation: { kind: "http_error", error: http(422, "invalid_message") }, expect: { send: "after_edit", clientRequestId: "new", waitSeconds: 0, reloadHistory: false } },

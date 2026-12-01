@@ -19,6 +19,10 @@ export interface ConfirmDialogProps {
   error?: string | null;
   /** "cancel" puts the keyboard focus on Cancel when the dialog opens (use for destructive actions). */
   initialFocus?: "cancel";
+  /** An alert dialog (role="alertdialog", described by the message): for a question the person must answer. Default: a plain dialog. */
+  alert?: boolean;
+  /** Accessible name of the close button, in the caller's language. */
+  closeLabel?: string;
   onConfirm: () => void | Promise<void>;
   onClose: () => void;
 }
@@ -35,18 +39,24 @@ export const ConfirmDialog: React.FC<ConfirmDialogProps> = ({
   confirmDisabled = false,
   error,
   initialFocus,
+  alert = false,
+  closeLabel,
   onConfirm,
   onClose,
 }) => {
   const actualVariant = confirmVariant || variant || "danger";
   const cancelRef = useRef<HTMLButtonElement>(null);
   const titleId = useId();
+  const messageId = useId();
   return (
     <Modal
       isOpen={isOpen}
       onClose={onClose}
       size="sm"
       labelledBy={titleId}
+      role={alert ? "alertdialog" : "dialog"}
+      describedBy={alert ? messageId : undefined}
+      closeLabel={closeLabel}
       closeOnBackdrop={!isLoading}
       initialFocusRef={initialFocus === "cancel" ? cancelRef : undefined}
       footer={
@@ -80,7 +90,7 @@ export const ConfirmDialog: React.FC<ConfirmDialogProps> = ({
         </div>
         <div className="space-y-1 min-w-0 w-full">
           <h3 id={titleId} className="text-base font-semibold text-text break-words">{title}</h3>
-          <p className="text-sm text-text-muted break-words">{message}</p>
+          <p id={messageId} className="text-sm text-text-muted break-words">{message}</p>
         </div>
         {error && (
           <div className="w-full text-left break-words">

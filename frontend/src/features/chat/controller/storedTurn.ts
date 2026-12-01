@@ -27,7 +27,7 @@ export function interruptedEnd(): TurnEnd {
 
 /** The turn state for a turn that ended without an answer. The text received so far (if any) stays. */
 export function interruptedState(previous: TurnState): TurnState {
-  return { ...previous, phase: "interrupted", partial: previous.text.length > 0, errorCode: null, errorMessage: null, reloadHistory: true };
+  return { ...previous, phase: "interrupted", partial: previous.text.length > 0, errorCode: null, reloadHistory: true };
 }
 
 export function storedTurn(row: MessageItem, previous: TurnState): StoredTurn | null {

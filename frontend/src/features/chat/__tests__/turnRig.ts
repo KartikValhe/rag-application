@@ -67,7 +67,7 @@ export interface TurnRig {
   /** The manual clock and timers of the countdown and the poller (6b-9). */
   time: ManualTime;
   /** Calls of the messages reload: the conversation id and the limit asked for. */
-  listCalls: Array<{ conversationId: string; limit: number | undefined }>;
+  listCalls: Array<{ conversationId: string; limit: number | undefined; before: string | undefined }>;
   /** How many times the store told its listeners that something changed. */
   notifications: { count: number };
   /** The client_request_id of fetch call number `index`. */
@@ -116,7 +116,7 @@ export function makeTurnRig(options: RigOptions): TurnRig {
     newId: nextId,
     frames,
     listMessages: async (conversationId, params) => {
-      listCalls.push({ conversationId, limit: params?.limit });
+      listCalls.push({ conversationId, limit: params?.limit, before: params?.before });
       if (options.listMessages) return options.listMessages(conversationId, params);
       throw new Error("no messages route in this test");
     },

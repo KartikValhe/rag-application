@@ -60,7 +60,7 @@ test("a student may open student routes, the chat and the member dashboard, and 
   const student = { isAdmin: false, roles: ["student"] };
   for (const e of ROUTE_ACCESS) {
     const path = e.path.replace(/:\w+/g, "abc-123");
-    const expected = path.startsWith("/student/") || path === "/chat" || path === "/dashboard";
+    const expected = path.startsWith("/student/") || path === "/chat" || path.startsWith("/chat/") || path === "/dashboard";
     assert.equal(canOpenPath(student, path), expected, path);
   }
 });
@@ -69,7 +69,11 @@ test("matching is on whole segments", () => {
   const student = { roles: ["student"] };
   assert.equal(canOpenPath(student, "/chat"), true);
   assert.equal(canOpenPath(student, "/chatter"), false);
-  assert.equal(canOpenPath(student, "/chat/x"), false);
+  assert.equal(canOpenPath(student, "/chat/x"), true, "the route /chat/:conversationId exists since 6b-10; the page itself checks the id");
+  assert.equal(canOpenPath(student, "/chat/x/y"), false);
+  assert.equal(canOpenPath(student, "/chat/"), false);
+  assert.equal(canOpenPath(student, "/chat/a%2fb"), false);
+  assert.equal(canOpenPath(student, "/chat/.."), false);
   assert.equal(canOpenPath(student, "/students-evil"), false);
   assert.equal(canOpenPath(student, "/student"), false);
   assert.equal(canOpenPath(student, "/student/classes/abc/extra"), false);
@@ -114,6 +118,7 @@ test("pinned role semantics (not derived from the table itself)", () => {
     ["/student/dashboard", true, false, true, false],
     ["/student/classes/abc", true, false, true, false],
     ["/chat", true, false, false, false],
+    ["/chat/6f84fb23-8299-4628-a686-20fbb42514cd", true, false, false, false],
     ["/dashboard", true, true, true, true],
   ];
   for (const [path, s, t, a, n] of rows) {

@@ -22,7 +22,6 @@ export const initialTurnState: TurnState = {
   tooLong: false,
   replaced: false,
   errorCode: null,
-  errorMessage: null,
   errorPosition: null,
   reloadHistory: false,
 };
@@ -45,7 +44,6 @@ function protocolError(s: TurnState, code: string, position: number | null): Tur
     ...s,
     phase: "error",
     errorCode: code,
-    errorMessage: null,
     errorPosition: position,
     partial: s.text.length > 0,
     reloadHistory: true,
@@ -80,7 +78,7 @@ export function turnReducer(state: TurnState, action: TurnAction): TurnState {
 
     case "failed":
       // Nothing was stored for an error before the stream, so the stored row is not the truth: no history reload.
-      return isActive(state) ? { ...state, phase: "error", errorCode: action.code, errorMessage: null, partial: false } : state;
+      return isActive(state) ? { ...state, phase: "error", errorCode: action.code, partial: false } : state;
 
     case "event":
       return applyEvent(state, action.event);
@@ -111,7 +109,6 @@ function applyEvent(state: TurnState, event: Extract<TurnAction, { type: "event"
       citations: [],
       partial: event.data.partial,
       errorCode: event.data.code,
-      errorMessage: event.data.message,
     };
   }
 

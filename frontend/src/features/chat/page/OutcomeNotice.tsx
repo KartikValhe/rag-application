@@ -16,13 +16,15 @@ export const OutcomeNotice: React.FC<{ kind: NoticeKind }> = ({ kind }) => {
   return <p className="text-xs text-text-muted">{t(noticeLabelKey(kind))}</p>;
 };
 
-/** The words of a countdown display: the seconds, "a few minutes" above 120 s, or "You can try again now". */
+/** The words of a countdown display: the seconds, "a few minutes" above 120 s, "later" above one hour, or "You can try again now". */
 export function countdownLabel(t: (key: LabelKey, params?: SlotParams) => string, display: CountdownDisplay): string {
   switch (display.kind) {
     case "seconds":
       return t("limit.retry", { n: display.n });
     case "minutes":
       return t("limit.retryMinutes");
+    case "later":
+      return t("limit.later");
     default:
       return t("limit.ready");
   }

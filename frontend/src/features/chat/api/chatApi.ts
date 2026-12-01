@@ -180,3 +180,6 @@ export function createChatApi(client: AxiosInstance) {
 }
 
 export type ChatApi = ReturnType<typeof createChatApi>;
+
+/** The calls of the history, the stored chat, delete and feedback (step 6b-10). The pages work against this seam; tests pass a fake. */
+export type ChatRestApi = Pick<ChatApi, "listConversations" | "getConversation" | "deleteConversation" | "putFeedback">;

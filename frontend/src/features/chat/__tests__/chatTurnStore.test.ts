@@ -150,7 +150,8 @@ interface HttpCase {
 
 const HTTP_CASES: HttpCase[] = [
   { name: "429 chat_rate_limit_exceeded", status: 429, code: "chat_rate_limit_exceeded", extra: { retry_after_seconds: 7 }, headers: { "retry-after": "7" }, retry: true },
-  { name: "429 chat_daily_limit_reached", status: 429, code: "chat_daily_limit_reached", extra: { retry_after_seconds: 3600 }, retry: true },
+  // 6b-10: the daily limit lasts hours; it has its own text and offers no Try again and no countdown (housekeeping.test.ts).
+  { name: "429 chat_daily_limit_reached", status: 429, code: "chat_daily_limit_reached", extra: { retry_after_seconds: 3600 }, retry: false },
   { name: "429 chat_stream_in_progress", status: 429, code: "chat_stream_in_progress", extra: { retry_after_seconds: 5 }, retry: true },
   { name: "429 chat_busy", status: 429, code: "chat_busy", extra: { retry_after_seconds: 5 }, retry: true },
   { name: "503 service_unavailable", status: 503, code: "service_unavailable", retry: true },

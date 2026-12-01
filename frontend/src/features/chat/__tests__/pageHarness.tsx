@@ -7,7 +7,9 @@ import { MemoryRouter, Routes, Route, useLocation } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import * as AuthContextModule from "@/features/auth/AuthContext";
 import { academicApi } from "@/features/academic/api/academicApi";
-import { ChatPage } from "../page/ChatPage";
+import { ChatRoute } from "../page/ChatRoute";
+import type { ChatRestApi } from "../api/chatApi";
+import { makeFakeRestApi } from "./historyFixtures";
 import { initialTurnState } from "../turn/reducer";
 import { presentTurn } from "../turn/presentTurn";
 import type { TurnState } from "../turn/types";
@@ -90,6 +92,12 @@ export function createFakeController(initial: { state?: TurnState; turns?: ChatT
         conversationStarted: snap.turns.length > 0 || snap.state.phase !== "idle",
         wait: null,
         polling: false,
+        conversationId: null,
+        stored: { phase: "none", error: null, hasEarlier: false, loadingEarlier: false, earlierError: null, capped: false },
+        open() {},
+        retryOpen() {},
+        loadEarlier() {},
+        newChat() {},
         send(question: string) {
           fake.sent.push(question);
           if (initial.startsTurnOnSend) {
@@ -131,6 +139,8 @@ export interface RenderOptions {
   useController?: (scope: ChatScope | null) => ChatTurnController;
   touchInput?: boolean;
   client?: QueryClient;
+  /** The REST calls of history, the stored chat, delete and feedback (6b-10). Default: a fake that knows no conversation. */
+  api?: ChatRestApi;
 }
 
 export function renderChatPage(options: RenderOptions = {}) {
@@ -145,13 +155,15 @@ export function renderChatPage(options: RenderOptions = {}) {
     vi.spyOn(academicApi, "getMyClasses").mockResolvedValue((options.classes ?? CLASSES) as never);
   }
   const client = options.client ?? newClient();
+  const restApi = options.api ?? makeFakeRestApi();
   const fake = options.fake === null ? null : (options.fake ?? createFakeController());
   const utils = render(
     <QueryClientProvider client={client}>
       <MemoryRouter initialEntries={[options.route ?? "/chat"]} future={ROUTER_FUTURE}>
         <Probe />
         <Routes>
-          <Route path="/chat" element={<ChatPage useTurnController={options.useController ?? fake?.useController} touchInput={options.touchInput ?? false} />} />
+          <Route path="/chat" element={<ChatRoute useTurnController={options.useController ?? fake?.useController} touchInput={options.touchInput ?? false} api={restApi} />} />
+          <Route path="/chat/:conversationId" element={<ChatRoute useTurnController={options.useController ?? fake?.useController} touchInput={options.touchInput ?? false} api={restApi} />} />
           <Route path="/student/dashboard" element={<div>DASHBOARD PAGE</div>} />
           <Route path="*" element={<div>OTHER PAGE</div>} />
         </Routes>

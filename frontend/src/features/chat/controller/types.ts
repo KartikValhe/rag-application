@@ -3,6 +3,7 @@
 // The page works against this interface. The real implementation is the turn store (chatTurnStore.ts) behind the hook of
 // ChatTurnController.ts. The state of a turn is the TurnState of turn/reducer.ts; what to show and which buttons to offer is
 // the TurnPresentation of turn/presentTurn.ts, which reads the retry table (stream/retryDecision.ts).
+import type { FeedbackItem } from "../api/chatRestSchemas.ts";
 import type { ChatErrorInfo } from "../errors/chatErrors.ts";
 import type { NoticeKind, TurnPresentation } from "../turn/presentTurn.ts";
 import type { TurnState } from "../turn/types.ts";
@@ -12,6 +13,20 @@ import type { WaitView } from "./waitCountdown.ts";
 export interface ChatScope {
   classId: string;
   subjectId: string;
+}
+
+/** How the loading of a stored conversation stands (step 6b-10). `not_found` is one neutral state for every reason. */
+export interface StoredView {
+  phase: "none" | "loading" | "ready" | "error" | "not_found";
+  /** Mapped error of a failed first load (phase "error" only). Null for not_found: nothing may tell the reasons apart. */
+  error: ChatErrorInfo | null;
+  /** An older page exists and may be loaded. */
+  hasEarlier: boolean;
+  loadingEarlier: boolean;
+  /** Mapped error of a failed older page; what is shown stays. */
+  earlierError: ChatErrorInfo | null;
+  /** The cap of loaded messages is reached and older ones exist. */
+  capped: boolean;
 }
 
 /** One question and what came back for it. The list is fed from these, never from the network. */
@@ -25,6 +40,8 @@ export interface ChatTurnView {
   notice?: NoticeKind | null;
   /** The error row to show for a failed turn (our own text, never a server message). */
   problem?: ChatErrorInfo | null;
+  /** The rating the server already holds for this answer (a stored answer), or null. */
+  feedback?: FeedbackItem | null;
 }
 
 export interface ChatTurnController {
@@ -40,6 +57,18 @@ export interface ChatTurnController {
   readonly wait: WaitView | null;
   /** The answer may be stored already and the store is looking for it ("Still working on your answer", step 6b-9). */
   readonly polling: boolean;
+  /** The conversation of this chat once it exists on the server (created here or opened from the history). */
+  readonly conversationId: string | null;
+  /** Loading of a stored conversation (step 6b-10). */
+  readonly stored: StoredView;
+  /** Open a stored conversation (the page calls it once for the id of its address). */
+  open(conversationId: string): void;
+  /** Try again after a failed open. */
+  retryOpen(): void;
+  /** Load the next older page of messages. */
+  loadEarlier(): void;
+  /** Forget this chat (abort what runs). The page asks the student first when a turn runs. */
+  newChat(): void;
   /** Send a question that already passed prepareQuestion. Does nothing while a turn is running. */
   send(question: string): void;
   /** Stop the running turn. */

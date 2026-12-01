@@ -11,6 +11,7 @@
 import { CHAT_ERROR_TABLE, mapChatErrorCode, mapChatStreamError, type ChatErrorInfo } from "../errors/chatErrors.ts";
 import { decideRetry, decisionForResult, type RetryDecision } from "../stream/retryDecision.ts";
 import type { StreamResult } from "../stream/streamClient.ts";
+import { hasCountdown } from "../limits/waitPolicy.ts";
 import type { LabelKey } from "../i18n/labelKeys.ts";
 import type { TurnState } from "./types.ts";
 
@@ -139,7 +140,8 @@ function offersFrom(end: TurnEnd): TurnOffers {
   return {
     stop: false,
     // Same id: only where the table says "reuse" and something may be sent, and never after Stop (the row is stored, a resend is a 409).
-    retry: end.kind !== "cancelled" && d.clientRequestId === "reuse" && (d.send === "yes" || d.send === "after_wait"),
+    // A limit that lasts hours (the daily limit) has no Try again either: the screen only says "try again later" (step 6b-10).
+    retry: end.kind !== "cancelled" && d.clientRequestId === "reuse" && (d.send === "yes" || d.send === "after_wait") && (end.error === null || hasCountdown(end.error.code)),
     askAgain: d.clientRequestId === "new" && d.send === "yes",
   };
 }

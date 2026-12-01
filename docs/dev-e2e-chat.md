@@ -438,3 +438,64 @@ Student chat page as in section 12. Ask about 7 short questions in a row (the li
 16. **A 409.** Ask a question, and in the Network tab right-click the `POST .../messages` and "Replay XHR" is NOT enough (it is another id). To see a 409 for real: send, switch offline for one second right at the first byte, go online, press "Try again" (same id): the server answers 409 and the page shows the stored answer instead of the old "We already received this question".
 17. **What to send back.** For each check: pass or fail, the phone and browser, and for a fail a screenshot and the Network tab (status codes, the timing of the `GET`s, whether the `client_request_id` was the same or new; never paste a token). Note anything in the Marathi that reads wrongly.
 
+
+---
+
+## 14. History, stored chats, New chat, delete and feedback on a phone and in the browser (step 6b-10)
+
+Nothing here was run against a real backend, a provider or a real stream when step 6b-10 was built: the tests use a fake REST api and synthetic streams. These checks are for the owner's phone and a real, seeded dev stack (sections 2 to 4). Use a student account with at least two chats that have answers with sources, one chat with no answer yet, and a second student account.
+
+### 14a. The lab ("History and feedback", no backend, a phone is fine)
+
+Open `/dev/chat-lab` as in section 10 and scroll to "History and feedback".
+
+1. **Rows.** The first five rows are a long title with no spaces, a Marathi title, a hostile title (it contains `<img ...>`, `javascript:`, a markdown image, `$$x^2$$` and a `<script>` text), a row with no subject and a row with no title. Every title is plain text, at most two lines, and never makes the page scroll sideways. The hostile title shows its characters as text, nothing is clickable inside it, no image loads. Long-press a row: no tooltip with the title.
+2. **Dates.** Every date uses 0-9 digits, also after you switch the language to Marathi (the month name changes to Marathi, the digits do not).
+3. **Feedback states.** Five boxes: not rated, saved up, saved down with a comment, a server that never answers, a server that fails. Each thumb is at least 44 px; the pressed one looks different without relying on colour only; "Change feedback" reopens the box with the comment. The counter reads "N / 500"; paste 501 characters: the counter turns red, our "too long" text shows and Send is grey. In the failing box, Send shows our error text and a "Try again" button, never a server text.
+4. **Dialog.** Tap "Show the confirmation dialog": the focus is on Cancel (see the ring), Tab and Shift+Tab never leave the dialog (the page behind is not reachable), Escape closes it and the focus is back on the button you used. On a phone the dialog is a bottom sheet and the keyboard does not hide the buttons.
+
+### 14b. History on the real page
+
+Student chat page as in section 12.
+
+5. Tap **History**. On a wide window the list is a column beside the chat; on a phone the list takes the whole screen and the chat area is gone, with a visible **Back to chat** button. There is no overlay (nothing floats above the keyboard).
+6. Newest chat first. A row shows the first question (clamped), the class, the subject and the date. The Network tab shows one `GET /api/v1/chat/conversations?limit=20` and no other call before you tapped History.
+7. With more than 20 chats: **Show older chats** adds the next 20 (the request carries `cursor=`). After 100 chats the button is gone and the line "Only your latest 100 chats are shown." appears, and no more requests are made.
+8. Switch the browser to Offline, tap History: a skeleton, then our "no connection" text with **Try again**. Switch on again, tap Try again: the list appears. The same with the server stopped (an error text from our table, never the server's words).
+9. Language: Marathi shows Marathi labels; the digits of the dates stay 0-9.
+
+### 14c. Open a stored chat
+
+10. Tap a row. The address becomes `/chat/<uuid>`, the messages load (skeleton first), the answers show their source chips and the Sources panel, the class and subject show as plain text (no pickers). A chat with more than 30 messages shows **Show earlier messages**; it loads the older page above and keeps your place.
+11. Type a follow-up question and send it. It goes to the same chat (Network: one `POST /api/v1/chat/conversations/<id>/messages`, no `POST /api/v1/chat/conversations`). The scope stays locked.
+12. A chat whose last answer was cut short (Stop or a dead connection): the same plain notice as in a live chat ("The answer stopped part-way. You can ask again.") and **Ask again**. A refused answer shows the same refusal line as live. A chat with an answer that is still being written (ask a long question, reload the page at once, open the chat from History): "Still working on your answer", then the answer appears without a reload.
+13. **Deep link after login.** Copy the address of a stored chat, sign out, paste the address, sign in as the same student: you land on that chat. Sign in as a teacher instead: you land on the teacher page, never on the chat.
+14. **Another account's chat.** Sign in as student B and paste the address of student A's chat: the page says "This chat was not found" with a **New chat** link. Do the same with an address made up of random letters (`/chat/hello`) and with a valid-looking but unknown uuid: the three screens look exactly the same. For the made-up one the Network tab shows NO request at all. A student who was removed from the class and opens their old chat sees the same screen.
+15. Offline while opening a stored chat: our network text and **Try again** (not "not found").
+
+### 14d. New chat
+
+16. On a stored chat tap **New chat**: you land on `/chat` with empty messages and the class and subject pickers free again.
+17. After you asked one question on `/chat` (answer finished) tap **New chat**: the page starts over at once, the pickers are free, the old messages are gone, and no question is asked.
+18. While an answer is still being written tap **New chat**: a dialog asks "Start a new chat?". Cancel: the answer keeps coming. Confirm: the answer stops (the stream request shows as cancelled in the Network tab) and a fresh page opens.
+19. The same buttons exist inside the History view; on a phone they work the same.
+
+### 14e. Delete
+
+20. On an open chat tap **Delete chat**: a confirmation appears first; Cancel changes nothing and sends nothing (Network: no `DELETE`). Confirm: one `DELETE /api/v1/chat/conversations/<id>` and you are taken to `/chat` (a new chat). Open History: the chat is gone. The text of the dialog says only that the chat is removed from your history (it must not name a number of days or servers).
+21. In History, delete a row that is not the open chat: the row disappears only after the server has answered (watch the Network tab: with throttling set to Slow 3G the row stays until the `204`).
+22. Stop the backend (or go offline) and confirm a delete: the dialog stays open with our error text, the row stays, nothing is removed.
+23. While an answer is being written there is no **Delete chat** button in the toolbar and none on the row of the running chat; the rows of other chats still have theirs. It returns when the answer ends.
+24. Press the browser Back button after deleting the open chat: you do not see the deleted chat (the page shows "This chat was not found").
+25. Sign out and sign in as another student on the same browser: History shows only their chats; no title of the first student appears anywhere, also not while the list loads. Open DevTools > Application: local and session storage hold only the language code.
+
+### 14f. Feedback
+
+26. Under a finished answer there are two thumbs. Tap one: the comment box and the counter open, nothing has been sent yet (Network). Tap **Send feedback**: one `PUT /api/v1/chat/messages/<id>/feedback`; the box closes, the thumb stays marked, "Thank you. Your feedback was saved." shows. Double-tap Send quickly: still one request.
+27. **Change feedback**: reopen, choose the other thumb, Send: a second `PUT` replaces the rating. Reload the chat from History: the saved rating shows.
+28. No thumbs under a timetable answer, a stopped or interrupted answer, or an error.
+29. A comment is never in the address bar, the tab title, a tooltip or the Network URL (it travels only in the `PUT` body).
+
+### 14g. What to send back
+
+For each check: pass or fail, the phone and browser, and for a fail a screenshot and the Network tab (status codes, the URLs, whether a `DELETE` or `PUT` was sent when it should not have been, and the `GET .../messages` calls).

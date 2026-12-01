@@ -11,13 +11,16 @@ const currentDir = import.meta.dirname ?? path.dirname(fileURLToPath(import.meta
 const srcDir = path.resolve(currentDir, "../../..");
 const read = (rel: string): string => fs.readFileSync(path.join(srcDir, rel), "utf-8");
 
-test("App: the chat page is one route, /chat, behind the student-only guard (teachers and admins get the not-allowed page)", () => {
+test("App: the chat has two routes, /chat (a new chat) and /chat/:conversationId (a stored chat), both behind the student-only guard", () => {
   const app = read("App.tsx");
   const routes = [...app.matchAll(/<Route\s+path="(\/chat[^"]*)"/g)].map((m) => m[1]);
-  assert.deepEqual(routes, ["/chat"], "exactly one chat route for now (the conversation route comes with the history step)");
-  const block = app.slice(app.indexOf('path="/chat"'), app.indexOf('path="/chat"') + 400);
-  assert.match(block, /<StudentRoute\s+studentOnly>\s*<ChatPage\s*\/>\s*<\/StudentRoute>/);
-  assert.doesNotMatch(block.split("</Route>")[0] ?? block, /AdminRoute|TeacherRoute|ProtectedRoute|PublicRoute/);
+  assert.deepEqual(routes, ["/chat", "/chat/:conversationId"]);
+  for (const route of routes) {
+    const at = app.indexOf(`path="${route}"`);
+    const block = (app.slice(at, at + 400).split("</Route>")[0] ?? "");
+    assert.match(block, /<StudentRoute\s+studentOnly>\s*<ChatRoute\s*\/>\s*<\/StudentRoute>/, route);
+    assert.doesNotMatch(block, /AdminRoute|TeacherRoute|ProtectedRoute|PublicRoute/, route);
+  }
 });
 
 test("App: the app root goes through RootRedirect (students to the chat page, everyone else to the login page as before)", () => {

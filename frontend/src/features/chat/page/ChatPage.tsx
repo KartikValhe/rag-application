@@ -1,12 +1,20 @@
-import React, { useRef, useState } from "react";
-import { Link, useLocation } from "react-router-dom";
+import React, { useCallback, useEffect, useRef, useState } from "react";
+import { Link, Navigate, useLocation } from "react-router-dom";
 import { AppShell } from "@/components/layout/AppShell";
 import { Alert } from "@/components/ui/Alert";
 import { Button } from "@/components/ui/Button";
+import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { Skeleton } from "@/components/ui/Skeleton";
+import { cn } from "@/utils/cn";
 import { useAuth } from "@/features/auth/AuthContext";
 import { STUDENT_HOME_PATH } from "@/features/auth/landing";
+import type { ChatRestApi } from "../api/chatApi";
+import { productionChatApi } from "../api/chatApiBinding";
 import { LanguageSwitch } from "../components/LanguageSwitch";
+import { DeleteDialog } from "../history/DeleteDialog";
+import { HistoryPanel } from "../history/HistoryPanel";
+import { isConversationId } from "../history/historyData";
+import { useConversationDetail, useDeleteFlow } from "../history/useHistory";
 import { useChatLabels } from "../i18n/useChatLabels";
 import type { ChatErrorInfo } from "../errors/chatErrors";
 import { noticeLabelKey } from "../turn/presentTurn";
@@ -15,6 +23,7 @@ import { Composer } from "./Composer";
 import { MessageList } from "./MessageList";
 import { CountdownLine, PollingLine, TurnProblem, countdownLabel } from "./OutcomeNotice";
 import { ScopePicker, type ScopeChange } from "./ScopePicker";
+import { ScopeReadOnly } from "./ScopeReadOnly";
 import { StateBlock } from "./StateBlock";
 import { readPreselectedClass } from "./chatPaths";
 import { useScopeClasses } from "./useScopeClasses";
@@ -24,6 +33,10 @@ export interface ChatPageProps {
   useTurnController?: (scope: ChatScope | null) => ChatTurnController;
   /** Injected input mode for the question box (tests). Default: the pointer type decides. */
   touchInput?: boolean;
+  /** The id of a stored chat, from the address (/chat/:conversationId). Absent: a new chat. */
+  conversationId?: string;
+  /** The REST calls of the history, the stored chat, delete and feedback (the seam). Default: the real ones. Tests pass a fake. */
+  api?: ChatRestApi;
 }
 
 const LINK_CLASS = "btn btn-outline min-h-[44px] inline-flex items-center justify-center";
@@ -34,7 +47,8 @@ const LINK_CLASS = "btn btn-outline min-h-[44px] inline-flex items-center justif
 // States, in this order: loading (a skeleton); chat switched off for the organisation (503 chat_disabled, from the class query or
 // from the turn); an error of the class query (mapped text, "Try again"); the student is in no class; the chat itself.
 // Every state that is not the chat itself shows a visible link to the student's other main page, so landing here is never a dead
-// end. The page never redirects: no loop is possible between it and the other page.
+// end. The page never redirects on its own: no loop is possible between it and the other page (the only redirect is the one after the
+// open chat was deleted, to /chat).
 //
 // Every error is turned into a code and a fixed text by the chat error mapper before it reaches this component.
 // The controller's own turn state holds codes only. Nothing the student typed or received is stored, logged or put in the address.
@@ -44,12 +58,27 @@ const LINK_CLASS = "btn btn-outline min-h-[44px] inline-flex items-center justif
 // only where it is safe) and Ask again (a new question with a new id). The one polite status region announces "working", "ready",
 // and the notice or error text of the end, never any answer text. After a button of the turn is pressed the focus goes to the
 // question box, so it does not fall to nothing when the button leaves.
-export const ChatPage: React.FC<ChatPageProps> = ({ useTurnController = useChatTurnController, touchInput }) => {
+//
+// History, stored chats, New chat and delete (step 6b-10):
+//  - /chat is a new chat; /chat/:conversationId (ChatRoute) opens a stored one. The id is checked BEFORE any request. An invalid id,
+//    a 404 and a 403 all show ONE neutral "This chat was not found" state (the same markup, no code, nothing that tells the reasons
+//    apart) with a New chat link. The scope of a stored chat is read-only. Continuing it uses the normal send path.
+//  - "History" opens the list of the student's chats (history/HistoryPanel.tsx): a column on a wide screen, the whole width on a
+//    narrow one with a Back control. It asks the server only while it is shown.
+//  - "New chat" starts over. While an answer is being written it asks first (an alert dialog); the page is keyed by ChatRoute, so a
+//    new chat is a fresh page and the old stream is aborted when it is left.
+//  - "Delete chat" asks first, calls the server, and only after the server says yes removes the row, the cached data of that chat
+//    and, when it is the open chat, goes to /chat. It is not offered while that chat has a turn running.
+export const ChatPage: React.FC<ChatPageProps> = ({ useTurnController = useChatTurnController, touchInput, conversationId, api = productionChatApi }) => {
   const { t, errorText, turnErrorText } = useChatLabels();
   const { user } = useAuth();
+  const userId = user?.id ?? null;
   const location = useLocation();
-  const scopeQuery = useScopeClasses(user?.id ?? null);
+  const scopeQuery = useScopeClasses(userId);
   const composerRef = useRef<HTMLTextAreaElement | null>(null);
+
+  const opened = conversationId !== undefined;
+  const validOpenId = conversationId !== undefined && isConversationId(conversationId);
 
   const classes = scopeQuery.classes ?? [];
   const [pick, setPick] = useState<ScopeChange>({ classId: null, subjectId: null });
@@ -66,6 +95,21 @@ export const ChatPage: React.FC<ChatPageProps> = ({ useTurnController = useChatT
   // The scope is fixed once the conversation exists (or while the first question is on its way).
   const locked = controller.conversationStarted || running;
 
+  // A stored chat: the controller loads its messages once for the id of the address; the detail (class and subject) is a query.
+  const openRef = useRef(controller.open);
+  openRef.current = controller.open;
+  useEffect(() => {
+    if (conversationId !== undefined) openRef.current(conversationId);
+  }, [conversationId]);
+  // Once the open chat was deleted the page is leaving: its detail must not be asked for (or put back in the cache) any more.
+  const [leave, setLeave] = useState(false);
+  const detail = useConversationDetail(api, userId, leave ? undefined : conversationId);
+  const stored = controller.stored;
+  const missing = detail.error !== null && (detail.error.kind === "not_found" || detail.error.kind === "permission");
+  const notFound = opened && (!validOpenId || missing || stored.phase === "not_found");
+  const openError: ChatErrorInfo | null = opened && !notFound ? (detail.error ?? (stored.phase === "error" ? stored.error : null)) : null;
+  const openLoading = opened && !notFound && openError === null && (detail.isLoading || stored.phase !== "ready" || detail.conversation === undefined);
+
   const { notice, problem: turnInfo, offers } = controller.presentation;
   // Step 6b-9: a wait before Try again, and a look for a stored answer.
   const { wait, polling } = controller;
@@ -73,7 +117,8 @@ export const ChatPage: React.FC<ChatPageProps> = ({ useTurnController = useChatT
   // The box holds text: an edited question is a different question. Once the wait is over, Send (a NEW id) takes the place of Try again.
   const [hasDraft, setHasDraft] = useState(false);
   const showRetry = offers.retry && !(wait?.phase === "ready" && hasDraft);
-  const disabledInfo: ChatErrorInfo | null = scopeQuery.error?.code === "chat_disabled" ? scopeQuery.error : turnInfo?.code === "chat_disabled" ? turnInfo : null;
+  const disabledInfo: ChatErrorInfo | null =
+    (!opened && scopeQuery.error?.code === "chat_disabled" ? scopeQuery.error : null) ?? (turnInfo?.code === "chat_disabled" ? turnInfo : null);
 
   const noticeText = notice ? t(noticeLabelKey(notice)) : null;
   const problemText = turnInfo ? turnErrorText(turnInfo.text, turn.language, turnInfo.retryAfterSeconds) : null;
@@ -99,14 +144,138 @@ export const ChatPage: React.FC<ChatPageProps> = ({ useTurnController = useChatT
     composerRef.current?.focus();
   };
 
+  // ----- history, New chat, delete (step 6b-10) -----
+  const busyTurn = running || polling;
+  const currentId = controller.conversationId ?? (validOpenId ? conversationId : null);
+  const currentIdRef = useRef<string | null>(currentId);
+  currentIdRef.current = currentId;
+  const [historyOpen, setHistoryOpen] = useState(false);
+  const [confirmNew, setConfirmNew] = useState(false);
+  const onDeleted = useCallback((deletedId: string) => {
+    // The open chat is gone: go to a new chat. Another chat's row only leaves the list.
+    if (deletedId === currentIdRef.current) setLeave(true);
+  }, []);
+  const deleteFlow = useDeleteFlow(api, userId, onDeleted);
+  // New chat is a link to /chat. While an answer is being written it asks first instead of leaving at once.
+  const onNewChat = (event: React.MouseEvent) => {
+    if (busyTurn) {
+      event.preventDefault();
+      setConfirmNew(true);
+    }
+  };
+  const deletable = !busyTurn && ((opened && validOpenId && stored.phase === "ready") || (!opened && controller.conversationId !== null));
+  const newChatTexts = {
+    title: t("chat.newConfirm.title"),
+    message: t("chat.newConfirm.body"),
+    confirmText: t("chat.newConfirm.yes"),
+    cancelText: t("delete.confirm.cancel"),
+    closeLabel: t("history.close"),
+  };
+
   const otherPageLink = (
     <Link to={STUDENT_HOME_PATH} className={LINK_CLASS}>
       {t("chat.otherPage")}
     </Link>
   );
 
+  // What sits under the messages in every chat: the problem of the last turn, its buttons, the status region and the question box.
+  const lower = (
+    <>
+      {turnInfo || showRetry || offers.askAgain || wait !== null || polling ? (
+        <div className="shrink-0 space-y-2 px-4 pb-2">
+          {turnInfo ? <TurnProblem info={turnInfo} turnLanguage={turn.language} /> : null}
+          {wait !== null ? <CountdownLine wait={wait} /> : null}
+          {polling ? <PollingLine /> : null}
+          {showRetry || offers.askAgain ? (
+            <div className="flex flex-wrap gap-3">
+              {showRetry ? (
+                <Button type="button" variant="outline" className="min-h-[44px]" disabled={counting} onClick={act(controller.retry)}>
+                  {t("error.retry")}
+                </Button>
+              ) : null}
+              {offers.askAgain ? (
+                <Button type="button" variant="outline" className="min-h-[44px]" onClick={act(controller.askAgain)}>
+                  {t("error.askAgain")}
+                </Button>
+              ) : null}
+            </div>
+          ) : null}
+        </div>
+      ) : null}
+      <div role="status" aria-live="polite" aria-label={t("aria.status")} className="sr-only">
+        {statusText}
+      </div>
+      <Composer
+        ref={composerRef}
+        busy={running}
+        sendEnabled={(opened || scope !== null) && !counting}
+        onSend={controller.send}
+        onStop={act(controller.stop)}
+        onDraftChange={setHasDraft}
+        touchInput={touchInput}
+      />
+    </>
+  );
+  const messages = (
+    <MessageList
+      turns={controller.turns}
+      busy={running}
+      feedbackApi={api}
+      stored={opened ? stored : undefined}
+      onLoadEarlier={controller.loadEarlier}
+    />
+  );
+
   let body: React.ReactNode;
-  if (scopeQuery.isLoading) {
+  if (disabledInfo) {
+    body = <StateBlock heading={t("chat.disabled.title")} text={errorText(disabledInfo.text)} action={otherPageLink} />;
+  } else if (notFound) {
+    // ONE neutral state for an id that is not valid, a chat that is not found and a chat that is not the student's.
+    body = (
+      <div data-testid="chat-notfound">
+        <StateBlock
+          heading={t("chat.notFound.title")}
+          text=""
+          action={
+            <Link to="/chat" className={LINK_CLASS}>
+              {t("chat.new")}
+            </Link>
+          }
+        />
+      </div>
+    );
+  } else if (opened) {
+    if (openError) {
+      body = (
+        <div className="space-y-4 px-4 py-6">
+          <Alert variant="danger">{errorText(openError.text, openError.retryAfterSeconds)}</Alert>
+          <Button
+            type="button"
+            variant="outline"
+            className="min-h-[44px]"
+            onClick={() => {
+              detail.refetch();
+              controller.retryOpen();
+            }}
+          >
+            {t("error.retry")}
+          </Button>
+        </div>
+      );
+    } else if (openLoading || detail.conversation === undefined) {
+      body = <MessageList turns={[]} loading />;
+    } else {
+      body = (
+        <>
+          <div className="shrink-0 px-4 pb-2">
+            <ScopeReadOnly classTitle={detail.conversation.class.name} subjectName={detail.conversation.subject?.name ?? null} />
+          </div>
+          {messages}
+          {lower}
+        </>
+      );
+    }
+  } else if (scopeQuery.isLoading) {
     body = (
       <div aria-busy="true" className="space-y-3 px-4 py-4">
         <Skeleton className="h-11 w-full" />
@@ -115,8 +284,6 @@ export const ChatPage: React.FC<ChatPageProps> = ({ useTurnController = useChatT
         <span className="sr-only">{t("state.loading")}</span>
       </div>
     );
-  } else if (disabledInfo) {
-    body = <StateBlock heading={t("chat.disabled.title")} text={errorText(disabledInfo.text)} action={otherPageLink} />;
   } else if (scopeQuery.error) {
     const info = scopeQuery.error;
     body = (
@@ -148,53 +315,63 @@ export const ChatPage: React.FC<ChatPageProps> = ({ useTurnController = useChatT
           </a>
           <ScopePicker classes={classes} classId={classId} subjectId={chosenSubject?.id ?? null} locked={locked} onChange={setPick} />
         </div>
-        <MessageList turns={controller.turns} busy={running} />
-        {turnInfo || showRetry || offers.askAgain || wait !== null || polling ? (
-          <div className="shrink-0 space-y-2 px-4 pb-2">
-            {turnInfo ? <TurnProblem info={turnInfo} turnLanguage={turn.language} /> : null}
-            {wait !== null ? <CountdownLine wait={wait} /> : null}
-            {polling ? <PollingLine /> : null}
-            {showRetry || offers.askAgain ? (
-              <div className="flex flex-wrap gap-3">
-                {showRetry ? (
-                  <Button type="button" variant="outline" className="min-h-[44px]" disabled={counting} onClick={act(controller.retry)}>
-                    {t("error.retry")}
-                  </Button>
-                ) : null}
-                {offers.askAgain ? (
-                  <Button type="button" variant="outline" className="min-h-[44px]" onClick={act(controller.askAgain)}>
-                    {t("error.askAgain")}
-                  </Button>
-                ) : null}
-              </div>
-            ) : null}
-          </div>
-        ) : null}
-        <div role="status" aria-live="polite" aria-label={t("aria.status")} className="sr-only">
-          {statusText}
-        </div>
-        <Composer
-          ref={composerRef}
-          busy={running}
-          sendEnabled={scope !== null && !counting}
-          onSend={controller.send}
-          onStop={act(controller.stop)}
-          onDraftChange={setHasDraft}
-          touchInput={touchInput}
-        />
+        {messages}
+        {lower}
       </>
     );
   }
 
+  if (leave) return <Navigate to="/chat" replace />;
+
   return (
     <AppShell fullHeight>
-      <div className="mx-auto flex min-h-0 w-full max-w-3xl flex-1 flex-col">
-        <div data-testid="chat-header" className="flex shrink-0 items-center justify-between gap-3 px-4 pb-2 pt-3">
-          <h1 className="min-w-0 text-lg font-semibold text-text [overflow-wrap:anywhere]">{t("chat.title")}</h1>
-          <LanguageSwitch />
+      <div className={cn("mx-auto flex min-h-0 w-full flex-1 flex-col md:flex-row", historyOpen ? "max-w-5xl" : "max-w-3xl")}>
+        {historyOpen ? (
+          <HistoryPanel
+            api={api}
+            userId={userId}
+            busyConversationId={busyTurn ? currentId : null}
+            onClose={() => setHistoryOpen(false)}
+            onNewChat={onNewChat}
+            onDelete={deleteFlow.ask}
+          />
+        ) : null}
+        <div data-testid="chat-area" className={cn("min-h-0 min-w-0 flex-1 flex-col", historyOpen ? "hidden md:flex" : "flex")}>
+          <div data-testid="chat-header" className="flex shrink-0 items-center justify-between gap-3 px-4 pb-2 pt-3">
+            <h1 className="min-w-0 text-lg font-semibold text-text [overflow-wrap:anywhere]">{t("chat.title")}</h1>
+            <LanguageSwitch />
+          </div>
+          <div className="flex shrink-0 flex-wrap gap-2 px-4 pb-2">
+            <Button type="button" variant="outline" className="min-h-[44px]" aria-expanded={historyOpen} onClick={() => setHistoryOpen((value) => !value)}>
+              {t("history.open")}
+            </Button>
+            <Link to="/chat" className={LINK_CLASS} onClick={onNewChat}>
+              {t("chat.new")}
+            </Link>
+            {deletable && currentId !== null ? (
+              <Button type="button" variant="outline" className="min-h-[44px]" onClick={() => deleteFlow.ask(currentId)}>
+                {t("delete.action")}
+              </Button>
+            ) : null}
+          </div>
+          {body}
         </div>
-        {body}
       </div>
+      <DeleteDialog flow={deleteFlow} />
+      <ConfirmDialog
+        isOpen={confirmNew}
+        alert
+        initialFocus="cancel"
+        confirmVariant="primary"
+        {...newChatTexts}
+        onConfirm={() => {
+          // The running answer is stopped, everything of this chat is forgotten, and the page starts over at /chat.
+          controller.newChat();
+          setConfirmNew(false);
+          setLeave(true);
+        }}
+        onClose={() => setConfirmNew(false)}
+      />
     </AppShell>
   );
 };

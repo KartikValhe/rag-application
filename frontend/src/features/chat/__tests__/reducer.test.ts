@@ -108,7 +108,8 @@ test("error after meta, with partial true keeps the text and with partial false 
   assert.equal(p.partial, true);
   assert.equal(p.text, "Props are inputs [S1]");
   assert.equal(p.errorCode, "stream_interrupted");
-  assert.equal(p.errorMessage, "The answer was interrupted.");
+  assert.equal("errorMessage" in p, false, "the server message is not kept (B140)");
+  assert.ok(!JSON.stringify(p).includes("The answer was interrupted."));
 
   const f = run(send, meta(), token("stray"), error("search_unavailable", false));
   assert.equal(f.phase, "error");
@@ -210,7 +211,7 @@ test("protocol error ends the turn as an error with a code and a position only",
   assert.equal(s.phase, "error");
   assert.equal(s.errorCode, "bad_json");
   assert.equal(s.errorPosition, 4);
-  assert.equal(s.errorMessage, null);
+  assert.equal("errorMessage" in s, false);
   assert.equal(s.reloadHistory, true);
   const early = run(send, { type: "protocolError", code: "event_too_large" });
   assert.equal(early.phase, "error");
@@ -347,7 +348,7 @@ test("failed: an active turn becomes an error with the code and no server text",
   const s = turnReducer(sent, { type: "failed", code: "chat_rate_limit_exceeded" });
   assert.equal(s.phase, "error");
   assert.equal(s.errorCode, "chat_rate_limit_exceeded");
-  assert.equal(s.errorMessage, null);
+  assert.equal("errorMessage" in s, false);
   assert.equal(s.clientRequestId, "id-1", "the id of the first try is kept for a resend");
   assert.equal(s.text, "");
   assert.equal(s.partial, false);

@@ -39,7 +39,7 @@ import { TimetableEditorPage, ScheduleViewPage } from "@/features/timetable";
 import { MaterialsListPage } from "@/features/documents/pages/MaterialsListPage";
 import { MaterialDetailPage } from "@/features/documents/pages/MaterialDetailPage";
 import { MaterialsUsagePage } from "@/features/documents/pages/MaterialsUsagePage";
-import { ChatPage } from "@/features/chat/page/ChatPage";
+import { ChatRoute } from "@/features/chat/page/ChatRoute";
 import { ErrorBoundary } from "@/components/layout";
 
 // Development-only render lab for the chat screens (step 6b-4). The condition is a build-time constant, so a production
@@ -322,12 +322,21 @@ export const App: React.FC = () => {
                     }
                   />
 
-                  {/* Student chat page (6b-6): students only; teacher and admin preview comes in a later step */}
+                  {/* Student chat page (6b-6): students only; teacher and admin preview comes in a later step.
+                      /chat is a new chat, /chat/:conversationId opens a stored one (6b-10). */}
                   <Route
                     path="/chat"
                     element={
                       <StudentRoute studentOnly>
-                        <ChatPage />
+                        <ChatRoute />
+                      </StudentRoute>
+                    }
+                  />
+                  <Route
+                    path="/chat/:conversationId"
+                    element={
+                      <StudentRoute studentOnly>
+                        <ChatRoute />
                       </StudentRoute>
                     }
                   />

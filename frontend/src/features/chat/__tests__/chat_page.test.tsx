@@ -159,11 +159,11 @@ describe("errors always pass the chat error mapper", () => {
     const fake = createFakeController();
     renderChatPage({ fake });
     await screen.findByLabelText(en["aria.composer"]);
-    act(() => fake.set({ state: turnState({ phase: "error", errorCode: "stream_interrupted", errorMessage: SENTINEL }) }));
+    act(() => fake.set({ state: turnState({ phase: "error", errorCode: "stream_interrupted" }) }));
     // The text is on the page and, once, in the status region for screen readers.
     expect((await screen.findAllByText(CHAT_ERROR_TEXTS.stream_interrupted.en)).length).toBe(2);
     expect(document.documentElement.outerHTML).not.toContain(SENTINEL);
-    act(() => fake.set({ state: turnState({ phase: "error", errorCode: `weird_${SENTINEL}`, errorMessage: SENTINEL }) }));
+    act(() => fake.set({ state: turnState({ phase: "error", errorCode: `weird_${SENTINEL}` }) }));
     expect((await screen.findAllByText(CHAT_ERROR_TEXTS.unknown_error.en)).length).toBe(2);
     expect(document.documentElement.outerHTML).not.toContain(SENTINEL);
   });

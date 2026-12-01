@@ -2,10 +2,13 @@ import React, { useCallback, useLayoutEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/Button";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { useChatLabels } from "../i18n/useChatLabels";
+import type { ChatRestApi } from "../api/chatApi";
+import { FeedbackControl } from "../feedback/FeedbackControl";
+import { feedbackAllowed } from "../feedback/feedbackRules";
 import type { RenderMath } from "../render/AnswerView";
 import { AnswerWithSources } from "../sources/AnswerWithSources";
 import { defaultRenderMath } from "../math/defaultMathRenderer";
-import type { ChatTurnView } from "../controller/ChatTurnController";
+import type { ChatTurnView, StoredView } from "../controller/types";
 import { OutcomeNotice, TurnProblem } from "./OutcomeNotice";
 
 export interface MessageListProps {
@@ -16,6 +19,11 @@ export interface MessageListProps {
   busy?: boolean;
   /** The maths plug-in. Default: the one shared instance (a stable identity, so finished blocks are not rebuilt). */
   renderMath?: RenderMath;
+  /** Thumbs under a completed answer (step 6b-10). Without it no feedback control is shown. */
+  feedbackApi?: Pick<ChatRestApi, "putFeedback">;
+  /** Loading of older stored messages (step 6b-10). */
+  stored?: StoredView;
+  onLoadEarlier?: () => void;
 }
 
 /** How close to the end (in pixels) the student must be for the list to keep following the stream. */
@@ -37,8 +45,8 @@ function prefersReducedMotion(): boolean {
 // - Scrolling: the list follows the stream only while the student is near the end. If they scroll up it stops following and a
 //   "Jump to latest" button appears. It never takes the scroll position away from them; the one exception is a new question of
 //   their own, which brings the list to the end. Smooth scrolling is not used when the student prefers reduced motion.
-export const MessageList: React.FC<MessageListProps> = ({ turns, loading = false, busy = false, renderMath = defaultRenderMath }) => {
-  const { t } = useChatLabels();
+export const MessageList: React.FC<MessageListProps> = ({ turns, loading = false, busy = false, renderMath = defaultRenderMath, feedbackApi, stored, onLoadEarlier }) => {
+  const { t, errorText } = useChatLabels();
   const logRef = useRef<HTMLDivElement | null>(null);
   const followRef = useRef(true);
   const jumpingRef = useRef(false);
@@ -111,12 +119,26 @@ export const MessageList: React.FC<MessageListProps> = ({ turns, loading = false
         ) : turns.length === 0 ? (
           <p className="py-10 text-center text-sm text-text-muted">{t("state.empty")}</p>
         ) : (
-          turns.map((item, index) => (
-            <div key={item.id} className="mb-6 space-y-3">
-              <div>
-                <p className="text-xs font-semibold text-text-muted">{t("message.you")}</p>
-                <p className="whitespace-pre-wrap break-words text-text [overflow-wrap:anywhere]">{item.question}</p>
+          <>
+            {stored?.hasEarlier || stored?.loadingEarlier || stored?.capped || stored?.earlierError ? (
+              <div className="mb-4 space-y-2 text-center">
+                {stored.earlierError ? <p className="text-sm text-danger-text">{errorText(stored.earlierError.text, stored.earlierError.retryAfterSeconds)}</p> : null}
+                {stored.hasEarlier || stored.loadingEarlier ? (
+                  <Button type="button" variant="outline" className="min-h-[44px]" isLoading={stored.loadingEarlier} onClick={onLoadEarlier}>
+                    {t("chat.earlier")}
+                  </Button>
+                ) : null}
+                {stored.capped ? <p className="text-xs text-text-muted">{t("chat.earlierCapped")}</p> : null}
               </div>
+            ) : null}
+            {turns.map((item, index) => (
+            <div key={item.id} className="mb-6 space-y-3">
+              {item.question.length > 0 ? (
+                <div>
+                  <p className="text-xs font-semibold text-text-muted">{t("message.you")}</p>
+                  <p className="whitespace-pre-wrap break-words text-text [overflow-wrap:anywhere]">{item.question}</p>
+                </div>
+              ) : null}
               {item.turn.text.length > 0 ? (
                 <div>
                   <p className="text-xs font-semibold text-text-muted">{t("chat.title")}</p>
@@ -125,8 +147,12 @@ export const MessageList: React.FC<MessageListProps> = ({ turns, loading = false
               ) : null}
               {item.notice ? <OutcomeNotice kind={item.notice} /> : null}
               {item.problem && index !== turns.length - 1 ? <TurnProblem info={item.problem} turnLanguage={item.turn.language} /> : null}
+              {feedbackApi && item.turn.messageId !== null && feedbackAllowed(item.turn) ? (
+                <FeedbackControl key={item.turn.messageId} api={feedbackApi} messageId={item.turn.messageId} initial={item.feedback ?? null} />
+              ) : null}
             </div>
-          ))
+          ))}
+          </>
         )}
       </div>
       {atEnd || turns.length === 0 ? null : (

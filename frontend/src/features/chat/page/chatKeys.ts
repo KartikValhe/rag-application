@@ -11,4 +11,8 @@ export const chatKeys = {
   root: (userId: string) => ["chat", requireUserId(userId)] as const,
   /** The classes and subjects the picker offers. */
   scopeClasses: (userId: string) => ["chat", requireUserId(userId), "scope-classes"] as const,
+  /** The student's list of chats (step 6b-10, the history). */
+  conversations: (userId: string) => ["chat", requireUserId(userId), "conversations"] as const,
+  /** One conversation of this student (its class and subject). Removed when the conversation is deleted. */
+  conversation: (userId: string, conversationId: string) => ["chat", requireUserId(userId), "conversation", conversationId] as const,
 };

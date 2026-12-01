@@ -34,10 +34,23 @@ test("a student keeps a saved link to a student page, the chat page (with its qu
   assert.equal(postLoginPath(student, loc("/dashboard")), "/dashboard");
 });
 
+test("6b-10: a saved link to a stored chat survives the login for a student, and falls back for everyone else", () => {
+  const link = "/chat/6f84fb23-8299-4628-a686-20fbb42514cd";
+  assert.equal(postLoginPath(student, loc(link)), link);
+  assert.equal(postLoginPath(student, link), link);
+  assert.equal(postLoginPath(teacher, loc(link)), "/teacher/dashboard");
+  assert.equal(postLoginPath(tenantAdmin, loc(link)), postLoginPath(tenantAdmin, null));
+  assert.equal(postLoginPath(roleless, loc(link)), postLoginPath(roleless, null));
+  // A look-alike that is not the route stays refused.
+  assert.equal(postLoginPath(student, "/chat/%2e%2e/teacher/dashboard"), "/chat");
+  assert.equal(postLoginPath(student, "/chat//6f84fb23-8299-4628-a686-20fbb42514cd"), "/chat");
+});
+
 test("a student with a bad or unknown saved link falls back to the chat page", () => {
   const bad: unknown[] = [
     "/chatter",
-    "/chat/x",
+    "/chat/x/y",
+    "/chat/6f84fb23-8299-4628-a686-20fbb42514cd/messages",
     "/students-evil",
     "/student",
     "/student/",

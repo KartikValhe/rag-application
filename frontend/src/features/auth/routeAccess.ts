@@ -72,6 +72,7 @@ export const ROUTE_ACCESS: ReadonlyArray<{ readonly path: string; readonly guard
   { path: "/student/classes/:classId", guard: "student" },
   { path: "/student/schedule", guard: "student" },
   { path: "/chat", guard: "studentOnly" },
+  { path: "/chat/:conversationId", guard: "studentOnly" },
 ];
 
 const PARAM_VALUE = /^[A-Za-z0-9_-]{1,128}$/;

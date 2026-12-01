@@ -170,7 +170,7 @@ describe("the countdown on the page", () => {
   });
 
   it("a wait above 120 s shows 'a few minutes' and keeps the button disabled until the real time has passed", async () => {
-    const { rig } = await mount([busy("chat_daily_limit_reached", 300), streamOf(STREAMS.answered)]);
+    const { rig } = await mount([busy("chat_rate_limit_exceeded", 300), streamOf(STREAMS.answered)]);
     await ask("Q?");
     await settleTurn(rig);
     expect(visible(en["limit.retryMinutes"]).length).toBe(1);
@@ -227,7 +227,6 @@ describe("the countdown on the page", () => {
 
   const CASES: Array<{ name: string; responder: Responder; code: string; seconds: number }> = [
     { name: "429 chat_rate_limit_exceeded", responder: busy("chat_rate_limit_exceeded", 9), code: "chat_rate_limit_exceeded", seconds: 9 },
-    { name: "429 chat_daily_limit_reached", responder: busy("chat_daily_limit_reached", 60), code: "chat_daily_limit_reached", seconds: 60 },
     { name: "429 chat_stream_in_progress", responder: busy("chat_stream_in_progress", 4), code: "chat_stream_in_progress", seconds: 4 },
     { name: "429 chat_busy", responder: busy("chat_busy", 11), code: "chat_busy", seconds: 11 },
     { name: "503 service_unavailable", responder: () => jsonResponse(503, detail("service_unavailable", SERVER_MESSAGE_SENTINEL)), code: "service_unavailable", seconds: 60 },

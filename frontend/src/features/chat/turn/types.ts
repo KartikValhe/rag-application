@@ -23,9 +23,8 @@ export interface TurnState {
   tooLong: boolean;
   /** A replace was applied: later tokens are ignored. */
   replaced: boolean;
-  /** A code only. For server errors the fixed text is in errorMessage. */
+  /** A code only. The server's own message of an error event is never kept (step 6b-10, B140): the text comes from our error table. */
   errorCode: string | null;
-  errorMessage: string | null;
   /** Position of a stream protocol error (index of the event block), never any text. */
   errorPosition: number | null;
   /** The stored row is the truth: the caller should reload the history. */

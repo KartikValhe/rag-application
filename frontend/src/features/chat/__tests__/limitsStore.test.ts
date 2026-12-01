@@ -59,7 +59,6 @@ const DIES = streamOf([wire.meta(), wire.token("Props are")]);
 
 const WAIT_CASES: Array<{ name: string; status: number; code: string; seconds?: number; expect: number }> = [
   { name: "chat_rate_limit_exceeded", status: 429, code: "chat_rate_limit_exceeded", seconds: 7, expect: 7 },
-  { name: "chat_daily_limit_reached", status: 429, code: "chat_daily_limit_reached", seconds: 90, expect: 90 },
   { name: "chat_stream_in_progress", status: 429, code: "chat_stream_in_progress", seconds: 5, expect: 5 },
   { name: "chat_busy", status: 429, code: "chat_busy", seconds: 12, expect: 12 },
   { name: "503 service_unavailable (no retry_after: the documented default)", status: 503, code: "service_unavailable", expect: DEFAULT_WAIT_SECONDS.service_unavailable },
@@ -102,7 +101,7 @@ for (const c of WAIT_CASES) {
 }
 
 test("countdown: a wait above 120 s shows the 'a few minutes' bucket and keeps retry off until the real time has passed", async () => {
-  const rig = makeTurnRig({ responders: [() => jsonResponse(429, detail("chat_daily_limit_reached", "x", { retry_after_seconds: 300 })), ANSWERED] });
+  const rig = makeTurnRig({ responders: [() => jsonResponse(429, detail("chat_rate_limit_exceeded", "x", { retry_after_seconds: 300 })), ANSWERED] });
   send(rig);
   await untilIdle(rig);
   assert.deepEqual(snap(rig).wait?.display, { kind: "minutes" });

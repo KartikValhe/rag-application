@@ -52,8 +52,8 @@ export const CHAT_ERROR_TEXTS: Record<string, ChatErrorText> = {
     mr: "तुम्ही खूप वेगाने प्रश्न विचारत आहात. कृपया थोडे सावकाश विचारा.",
   },
   chat_daily_limit_reached: {
-    en: "You have used all your questions for today. Please come back later.",
-    mr: "आजचे सर्व प्रश्न तुम्ही वापरले आहेत. कृपया नंतर परत या.",
+    en: "You have used today's questions. Please try again later.",
+    mr: "आजचे प्रश्न तुम्ही वापरले आहेत. कृपया नंतर पुन्हा प्रयत्न करा.",
   },
   chat_stream_in_progress: {
     en: "An answer is still being written. Please wait until it is finished.",
