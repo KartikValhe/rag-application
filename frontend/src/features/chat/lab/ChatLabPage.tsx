@@ -7,9 +7,10 @@ import { langAttr } from "../i18n/language";
 import { useChatLabels } from "../i18n/useChatLabels";
 import AnswerRenderingLab from "./AnswerRenderingLab";
 import MathRenderingLab from "./MathRenderingLab";
+import SourcesLab from "./SourcesLab";
 
 // DEVELOPMENT-ONLY render lab for the chat screens (route /dev/chat-lab, registered in App.tsx only when import.meta.env.DEV).
-// It never calls the backend. The "Answer rendering" section (6b-5b) shows the answer renderer on samples, pasted text and a stream; the "Maths" section (6b-5c) shows the maths renderer on the whole corpus.
+// It never calls the backend. The "Answer rendering" section (6b-5b) shows the answer renderer on samples, pasted text and a stream; the "Maths" section (6b-5c) shows the maths renderer on the whole corpus; the "Sources" section (6b-8) shows the number chips and the sources panel.
 // The marker below is how the build test proves this page is not in a production build.
 const LAB_MARKER = "CHAT_RENDER_LAB_MARKER";
 
@@ -89,6 +90,8 @@ const ChatLabPage: React.FC = () => {
       <AnswerRenderingLab />
 
       <MathRenderingLab />
+
+      <SourcesLab />
 
       <Section title="The lang attribute of data (langAttr)">
         <ul className="space-y-1 text-sm">

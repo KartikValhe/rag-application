@@ -2,8 +2,8 @@ import React, { useCallback, useLayoutEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/Button";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { useChatLabels } from "../i18n/useChatLabels";
-import { AnswerView } from "../render/AnswerView";
 import type { RenderMath } from "../render/AnswerView";
+import { AnswerWithSources } from "../sources/AnswerWithSources";
 import { defaultRenderMath } from "../math/defaultMathRenderer";
 import type { ChatTurnView } from "../controller/ChatTurnController";
 import { OutcomeNotice, TurnProblem } from "./OutcomeNotice";
@@ -29,6 +29,7 @@ function prefersReducedMotion(): boolean {
 // - A role="log" that does NOT announce by itself (aria-live off): status changes go to one separate polite region on the page,
 //   so a screen reader is not read every token. While an answer is written the log is aria-busy.
 // - The question is plain text (React escapes it; line breaks are kept). The answer goes through AnswerView, the safe renderer.
+//   An answer that has citations also gets number chips and a "Sources" disclosure (step 6b-8, sources/AnswerWithSources.tsx).
 // - Under an answer: one plain line about it or about how the turn ended (OutcomeNotice). A failed turn that is not the last one
 //   keeps its error text here; the last one shows it above the question box, next to its buttons.
 // - Who speaks is written out ("You", "Study assistant"), so nothing depends on colour.
@@ -119,9 +120,7 @@ export const MessageList: React.FC<MessageListProps> = ({ turns, loading = false
               {item.turn.text.length > 0 ? (
                 <div>
                   <p className="text-xs font-semibold text-text-muted">{t("chat.title")}</p>
-                  <div data-answer="">
-                    <AnswerView text={item.turn.text} language={item.turn.language} renderMath={renderMath} />
-                  </div>
+                  <AnswerWithSources text={item.turn.text} language={item.turn.language} citations={item.turn.citations} renderMath={renderMath} />
                 </div>
               ) : null}
               {item.notice ? <OutcomeNotice kind={item.notice} /> : null}

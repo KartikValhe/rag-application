@@ -36,6 +36,10 @@ export const en: LabelTable = {
   "sources.section": "Section",
   "sources.open": "Show sources",
   "sources.close": "Close sources",
+  "sources.chip": "Source {n}",
+  "sources.pages": "Pages {n}",
+  "sources.slides": "Slides {n}",
+  "sources.rangeTo": "to",
 
   "notice.truncated": "This answer was cut short.",
   "notice.passages_only": "Showing passages from your class material only.",

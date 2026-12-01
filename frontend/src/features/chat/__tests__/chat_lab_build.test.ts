@@ -18,6 +18,9 @@ const LAB_ONLY_MARKERS: Array<[string, string]> = [
   // The maths section and its corpus (step 6b-5c).
   ["src/features/chat/lab/MathRenderingLab.tsx", "MATH_RENDERING_LAB_MARKER"],
   ["src/features/chat/__tests__/fixtures/mathCorpus.ts", "MATH_CORPUS_MARKER"],
+  // The sources section and its samples (step 6b-8).
+  ["src/features/chat/lab/SourcesLab.tsx", "SOURCES_LAB_MARKER"],
+  ["src/features/chat/lab/sourceSamples.ts", "SOURCES_LAB_SAMPLES_MARKER"],
 ];
 const labFile = path.join(frontendDir, "src/features/chat/lab/ChatLabPage.tsx");
 

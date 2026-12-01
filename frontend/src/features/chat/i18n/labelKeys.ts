@@ -42,8 +42,12 @@ export const LABEL_WHERE = {
   "sources.page": "Sources sheet (6b-8): a passage from page {n}",
   "sources.slide": "Sources sheet (6b-8): a passage from slide {n}",
   "sources.section": "Sources sheet (6b-8): a passage from a section",
-  "sources.open": "Answer (6b-8): button that opens the sources sheet",
-  "sources.close": "Sources sheet (6b-8): close button",
+  "sources.open": "Not used since 6b-8 (the sources disclosure is a button named by sources.title with a count, and aria-expanded tells open from closed); kept for the owner to drop",
+  "sources.close": "Not used since 6b-8 (see sources.open); kept for the owner to drop",
+  "sources.chip": "Answer (6b-8): accessible name of the small number chip in the answer text and of each source, for example Source 2; the number is the only variable part, never any document text",
+  "sources.pages": "Sources panel (6b-8): location line of a passage that spans several pages, {n} is two page numbers joined by sources.rangeTo, for example 3 to 5",
+  "sources.slides": "Sources panel (6b-8): location line of a passage that spans several slides, {n} is two slide numbers joined by sources.rangeTo, for example 2 to 4",
+  "sources.rangeTo": "Sources panel (6b-8): the word between the first and the last number of a range, for example the to in Pages 3 to 5",
 
   // ----- outcome notices (6b-7) -----
   "notice.truncated": "Answer notice (6b-7): the answer was cut short",

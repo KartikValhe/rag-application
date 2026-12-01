@@ -40,6 +40,10 @@ export const mr: LabelTable = {
   "sources.section": "विभाग",
   "sources.open": "स्रोत पहा",
   "sources.close": "स्रोत बंद करा",
+  "sources.chip": "स्रोत {n}",
+  "sources.pages": "पाने {n}",
+  "sources.slides": "स्लाइड {n}",
+  "sources.rangeTo": "ते",
 
   "notice.truncated": "हे उत्तर अर्धवट राहिले आहे.",
   "notice.passages_only": "फक्त तुमच्या वर्गाच्या साहित्यातील उतारे दाखवत आहोत.",

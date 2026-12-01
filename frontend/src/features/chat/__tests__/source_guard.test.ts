@@ -70,7 +70,8 @@ const MARKDOWN_RULES: Array<{ name: string; re: RegExp }> = [
 // reach the network and never build HTML or DOM by hand. These rules apply to every file under render/ and lab/ (the markdown/
 // rules minus the ban on React). Only render/ also bans any attribute that could carry an address, a style, an id, a role or
 // an event handler: the renderer's attributes come from its own constants.
-export const RENDER_DIRS = ["render/", "lab/"];
+export const SOURCES_DIR = "sources/";
+export const RENDER_DIRS = ["render/", "lab/", SOURCES_DIR];
 const RENDER_RULES = MARKDOWN_RULES.filter((r) => r.name !== "react");
 const RENDER_ONLY_DIR = "render/";
 const RENDER_ONLY_RULES: Array<{ name: string; re: RegExp }> = [
@@ -99,7 +100,7 @@ const MATH_EXTRA_RULES: Array<{ name: string; re: RegExp }> = [
 //  - no title attribute, no data attribute except the two test and structure markers, and every aria-label comes from the labels (t(...));
 //  - no network call of its own (the class list goes through the academic API in useScopeClasses.ts only, and errors are mapped
 //    in scopeData.ts before React sees them), and no reading of raw error fields in a component.
-export const PAGE_DIRS = ["page/", "controller/", "session/"];
+export const PAGE_DIRS = ["page/", "controller/", "session/", SOURCES_DIR];
 const PAGE_RULES: Array<{ name: string; re: RegExp }> = [
   { name: "document_title", re: /document\s*\.\s*title/ },
   { name: "history_write", re: /\b(pushState|replaceState)\b/ },
@@ -111,6 +112,27 @@ const PAGE_RULES: Array<{ name: string; re: RegExp }> = [
   { name: "network_call", re: /\bfetch\b|\baxios\b|\bapiClient\b|XMLHttpRequest|WebSocket|sendBeacon|EventSource/ },
   { name: "raw_error_field", re: /\berr(or)?\s*\??\.\s*(message|response|stack|config|cause)\b|\.response\s*\??\.\s*data\b/ },
 ];
+
+// The sources panel and the number chips (step 6b-8, sources/). Everything in a citation is untrusted text from an uploaded document.
+// On top of the renderer rules (no eval, fetch, DOM access or HTML building) and the page rules (no title attribute, every
+// aria-label from the labels, no data attribute, no network, no storage, no logging), every file under sources/:
+//  - writes no address, style, role, direction, target or spread-props attribute, and no handler other than onClick;
+//  - writes exactly one kind of id, the panel id made by useId (the one target of aria-controls), never an id from data;
+//  - writes no lang attribute (the contract gives no language per source), and builds no aria attribute other than the five it needs;
+//  - never reads a field that would identify a document or a model (the global rules) and never touches the answer renderer's
+//    parser (a snippet is never parsed for [S#] tokens or markdown).
+const SOURCES_RULES: Array<{ name: string; re: RegExp }> = [
+  { name: "sources_banned_attribute", re: /\b(href|src|srcSet|style|role|dir|htmlFor|target|rel|download|action|formAction|dangerouslySetInnerHTML)\s*=\s*[{"'`]/ },
+  // onClick is the only DOM handler; onToggle is the panel's own callback prop (a function of ours, not an event of the page).
+  { name: "sources_handler_other_than_onClick", re: /\bon(?!Click\b|Toggle\b)[A-Z][A-Za-z]*\s*=/ },
+  { name: "sources_id_not_panel_id", re: /\bid\s*=\s*(?!\{panelId\})/ },
+  { name: "sources_lang_attribute", re: /\blang\s*=/ },
+  { name: "sources_other_aria", re: /\baria-(?!label\b|expanded\b|controls\b|current\b)[a-z]+\s*=/ },
+  { name: "sources_spread_props", re: /<[A-Za-z][A-Za-z0-9.]*\s[^<>]*\{\s*\.\.\./ },
+  { name: "sources_parser", re: /markdown\/|parseAnswer/ },
+];
+/** Only AnswerWithSources.tsx may use AnswerView (the one place where the answer, never a source text, goes through it). */
+export const ANSWER_VIEW_FILE = "sources/AnswerWithSources.tsx";
 
 /** Dynamic import in any chat file: allowed only as the one call `await import("temml")`, once, in the one named file. */
 export function scanDynamicImports(text: string, relFile: string): string[] {
@@ -145,6 +167,10 @@ export function scanSource(text: string, relFile = ""): string[] {
   if (relFile.startsWith(RENDER_ONLY_DIR)) found.push(...RENDER_ONLY_RULES.filter((r) => r.re.test(text)).map((r) => r.name));
   if (relFile.startsWith(MATH_DIR)) found.push(...scanMathSource(text));
   if (PAGE_DIRS.some((d) => relFile.startsWith(d))) found.push(...PAGE_RULES.filter((r) => r.re.test(text)).map((r) => r.name));
+  if (relFile.startsWith(SOURCES_DIR)) {
+    found.push(...SOURCES_RULES.filter((r) => r.re.test(text)).map((r) => r.name));
+    if (relFile !== ANSWER_VIEW_FILE && /\bAnswerView\b/.test(text)) found.push("sources_answer_view");
+  }
   // Every chat file: dynamic import and DOMParser, with the two named exceptions.
   found.push(...scanDynamicImports(text, relFile), ...scanDomParser(text, relFile));
   return [...new Set(found)];
@@ -652,4 +678,78 @@ test("page/ queries use the user-keyed chatKeys only: no literal query key array
 test("only i18n/languagePreference.ts mentions browser storage", () => {
   const users = relFiles().filter((f) => /\blocalStorage\b|\bsessionStorage\b/.test(fs.readFileSync(path.join(chatDir, f), "utf-8")));
   assert.deepEqual(users, [STORAGE_FILE]);
+});
+
+// ---- step 6b-8: sources/ (the chips and the sources panel) ----
+
+test("sources/ self-test: every rule catches its pattern, only inside sources/", () => {
+  const bad: Array<[string, string]> = [
+    ["sources_banned_attribute", "<a href={x}>t</a>"],
+    ["sources_banned_attribute", '<img src="x" />'],
+    ["sources_banned_attribute", `<p ${"style"}={s}>t</p>`],
+    ["sources_banned_attribute", '<p role="button">t</p>'],
+    ["sources_handler_other_than_onClick", "<p onMouseOver={f}>t</p>"],
+    ["sources_id_not_panel_id", "<p id={entry.title}>t</p>"],
+    ["sources_id_not_panel_id", '<p id="x">t</p>'],
+    ["sources_lang_attribute", "<p lang={langAttr(x)}>t</p>"],
+    ["sources_other_aria", "<p aria-describedby={x}>t</p>"],
+    ["sources_other_aria", "<p aria-live={x}>t</p>"],
+    ["sources_spread_props", "<li {...entry}>t</li>"],
+    ["sources_parser", 'import { parseAnswer } from "../markdown/parse.ts";'],
+    ["sources_answer_view", "<AnswerView text={entry.snippet} />"],
+    ["title_attribute", "<p title={entry.title}>t</p>"],
+    ["aria_label_not_from_labels", "<li aria-label={entry.title}>t</li>"],
+    ["aria_label_not_from_labels", '<li aria-label="Source">t</li>'],
+    ["data_attribute", "<li data-title={x}>t</li>"],
+    ["network_call", "await fetch(u)"],
+    ["console", "console.log(entry)"],
+    ["dom", "document.getElementById(x)"],
+    ["document_id", "entry.document_id"],
+    ["file_name", "entry.fileName"],
+  ];
+  for (const [rule, code] of bad) {
+    assert.ok(scanSource(code, "sources/X.tsx").includes(rule), `${rule}: ${code}`);
+  }
+  // The rules that belong to sources/ do not apply elsewhere.
+  for (const [rule, code] of bad.filter(([r]) => r.startsWith("sources_"))) {
+    assert.ok(!scanSource(code, "stream/streamClient.ts").includes(rule), `${rule} must not be banned outside sources/`);
+  }
+  const ok = [
+    'const x = <li aria-label={t("sources.chip", { n })} tabIndex={-1} aria-current={a ? "true" : undefined} className={C}>t</li>;',
+    "<div id={panelId} hidden={!open}>t</div>",
+    '<button type="button" aria-expanded={open} aria-controls={panelId} onClick={f}>t</button>',
+  ];
+  for (const code of ok) assert.deepEqual(scanSource(code, "sources/X.tsx"), [], code);
+  // AnswerView may be used in the one file that is meant to.
+  assert.ok(!scanSource("<AnswerView text={text} />", ANSWER_VIEW_FILE).includes("sources_answer_view"));
+});
+
+test("the sources files are found, scanned with every rule, and clean", () => {
+  const files = relFiles().filter((f) => f.startsWith(SOURCES_DIR));
+  for (const expected of ["sources/sourceModel.ts", "sources/location.ts", "sources/sourcesUi.ts", "sources/CiteChip.tsx", "sources/SourceItem.tsx", "sources/SourcesPanel.tsx", ANSWER_VIEW_FILE]) {
+    assert.ok(files.includes(expected), `${expected} must exist and be scanned`);
+  }
+  for (const file of files) {
+    const content = fs.readFileSync(path.join(chatDir, file), "utf-8");
+    assert.deepEqual(scanSource(content, file), [], `${file} breaks a rule`);
+  }
+});
+
+function sourcesImportAllowed(spec: string): boolean {
+  return spec === "react" || spec.startsWith("./") || spec.startsWith("../i18n/") || spec === "../api/chatSchemas" || spec === "../api/chatSchemas.ts" || spec === "../render/AnswerView";
+}
+
+test("sources/ imports only react, its siblings, the labels, the citation type and AnswerView", () => {
+  for (const file of relFiles().filter((f) => f.startsWith(SOURCES_DIR))) {
+    const content = fs.readFileSync(path.join(chatDir, file), "utf-8");
+    assert.deepEqual(importSpecifiers(content).filter((spec) => !sourcesImportAllowed(spec)), [], `${file} imports something outside the allowed set`);
+  }
+  for (const spec of ["../markdown/parse.ts", "../api/chatApi.ts", "../stream/streamClient.ts", "axios", "@/api/client", "../controller/chatTurnStore.ts"]) assert.ok(!sourcesImportAllowed(spec), spec);
+});
+
+test("only sources/ and page/MessageList.tsx know the sources panel; the answer renderer does not", () => {
+  for (const file of relFiles()) {
+    const content = fs.readFileSync(path.join(chatDir, file), "utf-8");
+    if (file.startsWith("render/")) assert.ok(!/sources\//.test(content), `${file}: render/ must not import the sources panel`);
+  }
 });

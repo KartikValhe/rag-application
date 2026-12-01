@@ -139,7 +139,8 @@ describe("a streamed answer", () => {
 
     await feed(hand, wire.token(" [S1].") + wire.citations() + wire.done("answered"));
     await finishStream(rig);
-    expect(screen.getByText(/A prop is an input \[S1\]\./)).toBeTruthy();
+    // Since 6b-8 the [S1] token is a chip (a button), so the sentence is no longer one text node: read the text of the answer.
+    expect(document.querySelector("[data-answer]")?.textContent).toContain("A prop is an input [S1].");
     expect(stopButton()).toBeNull();
     expect(status().textContent).toBe(en["status.ready"]);
     expect(log().getAttribute("aria-busy")).not.toBe("true");

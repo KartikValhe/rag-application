@@ -1829,6 +1829,51 @@ The real chat turn controller with streaming. Frontend only; no backend, no depe
 5. "Try again" has no wait yet (B139). "Chat switched off" is still only learned at the first send (B132, decided not to probe).
 6. Nothing was opened in a browser, on a phone, or against the backend. The checks for the owner are `docs/dev-e2e-chat.md` section 12.
 
+#### 6b-8 build record (2026-12-01, not committed)
+
+Citation chips and the sources panel. Frontend only; no backend, no dependency. `src/api/client.ts`, the parser, `AnswerView`'s behaviour, the maths plug-in and the retry rules are untouched. Nothing was opened in a browser or on a phone.
+
+**What it is.** New folder `features/chat/sources/`:
+- `sourceModel.ts` (pure): `buildSources(citations)` turns the citations array of one answer into entries (number, title, location, snippet); every other field of a citation is dropped there (a document id or file name cannot reach a component). `cleanText` cleans and cuts untrusted text. `locationOf` reads the kind and the numbers or heading path.
+- `location.ts` (pure): `formatLocation(location, t)`; the same code serves both languages.
+- `CiteChip.tsx`, `SourceItem.tsx`, `SourcesPanel.tsx` (plain data in, no state), `AnswerWithSources.tsx` (owns the open flag, the highlight and the focus move; takes a text, a language and a citations array, so history in 6b-10 can use it as it is), `sourcesUi.ts` (a context, so opening the panel redraws the chips only, not the answer's blocks).
+- `MessageList` draws every answer through `AnswerWithSources`. A turn without citations gets exactly what it had (no renderCite is passed, no panel).
+
+**Display rules chosen.**
+
+| Rule | Value |
+|---|---|
+| Label that counts | exactly `S1` to `S99` (the parser's own range); `S0`, `S01`, `s1`, `S100`, a prefix or suffix: ignored |
+| Duplicate label | the first wins |
+| Most sources shown | 10 (the lowest numbers; the server sends at most 6); a token beyond that stays plain text |
+| Snippet | cut at 400 visible characters, then an ellipsis added by code; CSS clamp to 4 lines |
+| Title and heading path | cut at 200 visible characters, ellipsis added by code; wrap anywhere |
+| Cleaning | control characters, line breaks and no-break space become one space and runs collapse; direction overrides and isolates, the zero-width space and the byte order mark are removed; the zero-width joiner and non-joiner stay (Devanagari); the cut counts visible characters (grapheme clusters), so a conjunct is never split; work is bounded for a huge text |
+| Page | `Page n`, or `Pages a to b` when the end is larger; only one number present: that one; none, zero, negative, fractional or not a number: no line |
+| Slide | `Slide n` / `Slides a to b` |
+| Section | the heading path split on `>` and joined with ` › ` (a single right angle quotation mark); no path: the word `Section` |
+| Unknown or missing kind | no location line; nothing is guessed from the other fields |
+| A page or slide with a heading path | the path is not shown (B144) |
+| Language | no `lang` on any source (the contract has no language per source, B145) |
+
+**Chips.** `[S{n}]` becomes a button only when the cleaned citations contain `S{n}`; otherwise it stays the plain text. The chip's visible text is the same `[S{n}]`, so the text of the answer does not change when the citations arrive (a test compares the whole text before and after). Accessible name: the label `sources.chip` plus the number ("Source 2", "स्रोत 2"), never document text. `aria-expanded` and `aria-controls` follow the panel. The 44 px target is a box (`::after`) around the small chip; it takes no room in the line (B146). A chip outside an answer is plain text.
+
+**Panel.** A "Sources (n)" button (real button, `aria-expanded`, `aria-controls`, 44 px) and, under it, a list in the message flow (no overlay, portal, modal or trap). The list stays in the page with `hidden` when closed, so `aria-controls` always points at an element; its id comes from `useId`. Pressing a chip opens the panel, highlights the source (thicker left bar, ring and tinted background together, plus `aria-current`), and moves the focus to it (`tabindex` -1, name "Source n") with `focus({preventScroll: true})`, then one `scrollIntoView({block: "nearest"})`. Closing with the button clears the highlight. Source titles, headings and snippets are plain text nodes only: no attribute, id, class, title attribute, link or `aria-label` takes document text.
+
+**Labels** (both languages, with where-used notes, Marathi on the owner's review table): new `sources.chip`, `sources.pages`, `sources.slides`, `sources.rangeTo` ("to" / "ते"; the range is built as `{n}` = "3 to 5" because `{n}` is the only slot). `sources.open` and `sources.close` are no longer used (B143). Digits stay Western.
+
+**Source guard.** `sources/` is scanned with the renderer rules, the page rules and new rules: no address, style, role, direction, target or spread attribute; no handler but `onClick` (and the panel's own `onToggle` prop); the only id is `{panelId}`; no `lang`; no aria attribute but label, expanded, controls, current; no parser import; only `AnswerWithSources.tsx` may name `AnswerView`; imports limited to react, siblings, the labels, the citation type and `AnswerView`; no `document_id`, file name, provider or model key (global rules). A self-test proves each rule fires.
+
+**Lab.** `/dev/chat-lab` has a "Sources" section (`lab/SourcesLab.tsx`, `lab/sourceSamples.ts`, both carry a marker the production-build test looks for): 1, 3, 8 and 12 sources, a fallback answer, a streaming sample with a "Deliver the citations event" button, a long title, Devanagari, hostile text, missing fields. Phone steps: `docs/dev-e2e-chat.md` section 10b (checks 28 to 38).
+
+**Tests, shown failing first.** The pure tests (`sourceModel.test.ts`, `sourceLocation.test.ts`) were run with the `sources/` folder moved away: both files failed to load (ERR_MODULE_NOT_FOUND). The component tests (`sources_answer.test.tsx`) were run the same way: the file failed to load. Honest note: the implementation was drafted before the tests, so "failing" here means "the implementation moved aside", not red-green one test at a time. New: `sourceModel.test.ts` and `sourceLocation.test.ts` (node, registered in `package.json`), `sources_answer.test.tsx` (42), `sources_page.test.tsx` (the real controller over synthetic streams: tokens as text before the citations event and chips after, with the answer text unchanged; fallback; truncated; no-citation turns; a replace; hostile data; privacy; logout; a second user), `sources_lab.test.tsx`, `sourcesFixtures.ts`. Changed: `source_guard.test.ts`, `chat_lab_build.test.ts` (two markers), and one line of `chat_turn_page.test.tsx` (it read the answer sentence as one text node; with the chip it reads the text of the answer). Every component test file fails on console output.
+
+**Break and restore** (SHA-256 of every touched file before and after each run: all identical; script and results outside the repository). 50 breaks. **49 caught by a named test in the first run, 1 survived and is an equivalent mutant**: passing `renderCite` even with no citations gives the same output (every token still returns nothing and stays text), so no test can tell; the code keeps passing `undefined` there as documentation. Covered: chip for a missing label; document text in an aria-label and in a title attribute; the snippet through AnswerView; a link and an image from a hostile snippet; snippet cap, title cap and CSS clamp removed; source cap removed; duplicates (last wins, shown twice); focus not moved, moved with the browser's scrolling, scrolled twice, scrolled to the centre; a chip that does not open the panel; no highlight, colour-only highlight; `aria-expanded` wrong (chip, toggle); `aria-controls` missing, a panel id that does not exist; touch target removed; toggle under 44 px; an unknown kind guessed (two ways); a range shown as one page; labels `S0` and a prefix accepted; the panel kept after logout (the store's reset keeping its turns); a document identifier kept and shown; a file name shown; console logging; Marathi shown with the flag off (two ways); a `lang` on a source; an inline style; a fixed overlay; long words not wrapped; control characters and direction overrides kept; the joiner removed; ellipsis not added; the chip showing only the number; a chip made inside a snippet; the toggle not clearing the highlight; the list out of order; the guard's own `sources/` rule removed.
+
+**Checks** (from `frontend/`): `npm run lint` 0 errors (3 old warnings in `saved_link.test.ts`), style check clean; `npm test` 896 pass (851 before); `npm run test:components` 39 files pass, 782 tests pass (713 before), 1 skipped on purpose; `npm run typecheck` clean; `npm run build` OK.
+
+**Limits.** No browser, phone or backend run. The chip's touch box and the focus behaviour are checked only through class names and jsdom (which has no layout), so the phone check (10b) decides. Opening a source scrolls the list inside the message log; the log's "Jump to latest" button may appear after that, which is the existing rule for scrolling away from the end.
+
 ---
 
 ## 13. Risks and failure modes
