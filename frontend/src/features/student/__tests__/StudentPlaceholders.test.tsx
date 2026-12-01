@@ -118,14 +118,16 @@ describe("5f-10a change 5: student dashboard promises no document upload", () =>
     );
   }
 
-  it("the student card talks about the Phase 6 chat only", async () => {
+  it("the student card says the chat is available now and no longer talks about Phase 6 (6b-7, B134)", async () => {
     renderDashboard("/student/dashboard", ["student"]);
     await screen.findByText("AI Knowledge Base");
     const text = document.body.textContent ?? "";
     expect(text).not.toMatch(/Phase 5/);
+    expect(text).not.toMatch(/Phase 6/);
+    expect(text).not.toMatch(/unlocks|Coming in/i);
     expect(text).not.toMatch(/document upload|vector chunking|ingestion/i);
-    expect(screen.getByText("Coming in Phase 6")).toBeDefined();
-    expect(screen.getByText(/Phase 6/, { selector: "p" })).toBeDefined();
+    expect(screen.getByText("Available now")).toBeDefined();
+    expect(screen.getByRole("link", { name: /open the study assistant/i }).getAttribute("href")).toBe("/chat");
   });
 
   it("the teacher view no longer promises Phase 5 (changed in 5f-10b: materials exist, chat is Phase 6)", async () => {

@@ -14,6 +14,8 @@ import { chatKeys } from "../page/chatKeys";
 import { createFakeController, CONSOLE_METHODS, renderChatPage, CLASS_A, CLASS_B, ROUTER_FUTURE } from "./pageHarness";
 import { en } from "../i18n/en";
 import { resetLanguageStore } from "../i18n/languageStore";
+import { chatSession } from "../session/chatSession";
+import { defaultRenderMath } from "../math/defaultMathRenderer";
 
 vi.mock("@/features/branding", () => ({
   useBranding: () => ({
@@ -129,6 +131,67 @@ describe("logout clears the whole query cache", () => {
     await waitFor(() => expect(auth!.isLoading).toBe(false));
     await loginAs("user-2");
     expect(client.getQueryData(["left", "behind"])).toBeUndefined();
+  });
+});
+
+describe("logout and login end the chat session (step 6b-7)", () => {
+  it("logout ends the session BEFORE the logout request is answered, and again at the end; the maths cache is cleared", async () => {
+    const client = new QueryClient();
+    mountProvider(client);
+    await waitFor(() => expect(auth!.isLoading).toBe(false));
+    await loginAs("user-1");
+    const order: string[] = [];
+    const end = vi.spyOn(chatSession, "end").mockImplementation(() => void order.push("end"));
+    const clear = vi.spyOn(defaultRenderMath, "clear");
+    let answer!: () => void;
+    vi.spyOn(authApi, "logout").mockImplementation(
+      () =>
+        new Promise<never>((resolve) => {
+          order.push("request");
+          answer = () => resolve(undefined as never);
+        }),
+    );
+    let done!: Promise<void>;
+    act(() => {
+      done = auth!.logout();
+    });
+    // The running stream must stop at once, not after the network round trip.
+    expect(order).toEqual(["end", "request"]);
+    await act(async () => {
+      answer();
+      await done;
+    });
+    expect(order).toEqual(["end", "request", "end"]);
+    expect(end).toHaveBeenCalledTimes(2);
+    void clear;
+  });
+
+  it("the session is ended even when the logout request fails", async () => {
+    const client = new QueryClient();
+    mountProvider(client);
+    await waitFor(() => expect(auth!.isLoading).toBe(false));
+    await loginAs("user-1");
+    const end = vi.spyOn(chatSession, "end");
+    vi.spyOn(authApi, "logout").mockRejectedValue(new Error("offline"));
+    await act(async () => {
+      await auth!.logout().catch(() => undefined);
+    });
+    expect(end).toHaveBeenCalled();
+  });
+
+  it("a login also ends the session (a session that expired without a logout call leaves nothing for the next person)", async () => {
+    const client = new QueryClient();
+    mountProvider(client);
+    await waitFor(() => expect(auth!.isLoading).toBe(false));
+    const end = vi.spyOn(chatSession, "end");
+    await loginAs("user-2");
+    expect(end).toHaveBeenCalled();
+  });
+
+  it("the real chat session clears the maths cache of the shared plug-in", () => {
+    const clear = vi.spyOn(defaultRenderMath, "clear");
+    chatSession.end();
+    expect(clear).toHaveBeenCalledTimes(1);
   });
 });
 

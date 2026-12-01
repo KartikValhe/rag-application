@@ -67,12 +67,16 @@ describe("Phase 5f-10b: dashboard materials card", () => {
     expect(screen.queryByRole("link", { name: /course materials/i })).toBeNull();
   });
 
-  it("student: unchanged Phase 6 text and no materials link", () => {
+  it("student: the card says the chat is available (6b-7, B134), links to the chat page, and has no materials link", () => {
     setUser({ permissions: [], roles: ["student"] });
     const { container } = renderAt("/student/dashboard");
     expect(screen.queryByRole("link", { name: /course materials/i })).toBeNull();
-    expect(container.textContent ?? "").toMatch(/Coming in Phase 6/);
+    expect(container.textContent ?? "").not.toMatch(/Phase 6/);
+    expect(container.textContent ?? "").not.toMatch(/Coming in/);
     expect(container.textContent ?? "").not.toMatch(/Phase 5/);
+    expect(screen.getByText("Available now")).toBeDefined();
+    const link = screen.getByRole("link", { name: /open the study assistant/i });
+    expect(link.getAttribute("href")).toBe("/chat");
   });
   it("a student who somehow holds document:view still gets no materials link on the student dashboard", () => {
     setUser({ permissions: ["document:view"], roles: ["student"] });

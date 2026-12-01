@@ -2,6 +2,7 @@ import React, { createContext, useContext, useEffect, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { authApi, LoginPayload, RegisterPayload } from "@/api/auth";
 import { getAccessToken, setAccessToken } from "@/api/client";
+import { chatSession } from "@/features/chat/session/chatSession";
 
 export interface AuthUser {
   id: string;
@@ -92,6 +93,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       // A new sign-in starts from an empty cache: a session that ended without a logout call (expired token) must leave nothing
       // behind for the next person on this browser (step 6b-6).
       queryClient.clear();
+      // The same for a running chat stream and the maths cache of the previous person (step 6b-7).
+      chatSession.end();
       setUser({
         id: res.user_id,
         isAdmin: res.is_admin,
@@ -117,11 +120,15 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   const logout = async () => {
     setIsLoading(true);
+    // A running chat stream stops now, not after the network round trip of the logout request (step 6b-7).
+    chatSession.end();
     try {
       await authApi.logout();
     } finally {
       // Logout empties the WHOLE query cache (chat questions and answers included), even when the logout request failed.
+      // The chat session ends again: a stream that was started during the round trip, the turns, and the maths cache go too.
       queryClient.clear();
+      chatSession.end();
       setUser(null);
       setIsLoading(false);
     }

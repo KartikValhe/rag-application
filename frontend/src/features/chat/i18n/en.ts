@@ -41,6 +41,8 @@ export const en: LabelTable = {
   "notice.passages_only": "Showing passages from your class material only.",
   "notice.refused": "This could not be answered from your class material.",
   "notice.schedule": "This answer comes from your timetable.",
+  "notice.unknown": "This answer may not be complete.",
+  "notice.duplicate": "We already received this question.",
 
   "limit.retry": "Please try again in {n} seconds.",
   "stream.reconnecting": "Reconnecting…",
@@ -50,6 +52,7 @@ export const en: LabelTable = {
   "state.loading": "Loading…",
   "error.generic": "Something went wrong. Please try again.",
   "error.retry": "Try again",
+  "error.askAgain": "Ask again",
 
   "language.label": "Language",
   "language.en": "English",
@@ -69,7 +72,7 @@ export const en: LabelTable = {
   "chat.noClasses.body": "Once you are added to a class, you can ask questions about its material here.",
   "chat.disabled.title": "The study assistant is switched off",
   "chat.otherPage": "Go to your student workspace",
-  "chat.notConnected": "Sending questions is not switched on yet.",
+  "chat.jumpLatest": "Jump to latest",
   "status.working": "Working on your answer…",
   "status.ready": "The answer is ready.",
   "message.you": "You",

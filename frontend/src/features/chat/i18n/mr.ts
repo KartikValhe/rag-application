@@ -45,6 +45,8 @@ export const mr: LabelTable = {
   "notice.passages_only": "फक्त तुमच्या वर्गाच्या साहित्यातील उतारे दाखवत आहोत.",
   "notice.refused": "याचे उत्तर तुमच्या वर्गाच्या साहित्यात सापडले नाही.",
   "notice.schedule": "हे उत्तर तुमच्या वेळापत्रकातून आले आहे.",
+  "notice.unknown": "हे उत्तर कदाचित पूर्ण नसेल.",
+  "notice.duplicate": "हा प्रश्न आम्हाला आधीच मिळाला आहे.",
 
   "limit.retry": "कृपया {n} सेकंदांनी पुन्हा प्रयत्न करा.",
   "stream.reconnecting": "पुन्हा जोडत आहे…",
@@ -54,6 +56,7 @@ export const mr: LabelTable = {
   "state.loading": "लोड होत आहे…",
   "error.generic": "काहीतरी चुकले. कृपया पुन्हा प्रयत्न करा.",
   "error.retry": "पुन्हा प्रयत्न करा",
+  "error.askAgain": "पुन्हा विचारा",
 
   "language.label": "भाषा",
   "language.en": "English",
@@ -73,7 +76,7 @@ export const mr: LabelTable = {
   "chat.noClasses.body": "तुम्हाला वर्गात जोडल्यावर तुम्ही येथे त्या वर्गाच्या साहित्याबद्दल प्रश्न विचारू शकाल.",
   "chat.disabled.title": "अभ्यास सहाय्यक बंद आहे",
   "chat.otherPage": "तुमच्या विद्यार्थी कार्यक्षेत्रात जा",
-  "chat.notConnected": "प्रश्न पाठवण्याची सुविधा अजून सुरू झालेली नाही.",
+  "chat.jumpLatest": "सर्वात नवीन उत्तराकडे जा",
   "status.working": "तुमच्या उत्तरावर काम सुरू आहे…",
   "status.ready": "उत्तर तयार आहे.",
   "message.you": "तुम्ही",

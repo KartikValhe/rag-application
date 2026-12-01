@@ -8,17 +8,19 @@ import { useAuth } from "@/features/auth/AuthContext";
 import { STUDENT_HOME_PATH } from "@/features/auth/landing";
 import { LanguageSwitch } from "../components/LanguageSwitch";
 import { useChatLabels } from "../i18n/useChatLabels";
-import { mapChatErrorCode, type ChatErrorInfo } from "../errors/chatErrors";
+import type { ChatErrorInfo } from "../errors/chatErrors";
+import { noticeLabelKey } from "../turn/presentTurn";
 import { useChatTurnController, type ChatScope, type ChatTurnController } from "../controller/ChatTurnController";
 import { Composer } from "./Composer";
 import { MessageList } from "./MessageList";
+import { TurnProblem } from "./OutcomeNotice";
 import { ScopePicker, type ScopeChange } from "./ScopePicker";
 import { StateBlock } from "./StateBlock";
 import { readPreselectedClass } from "./chatPaths";
 import { useScopeClasses } from "./useScopeClasses";
 
 export interface ChatPageProps {
-  /** The controller that sends questions (the seam, 6b-7 supplies the real one). Default: the stub that is not connected. */
+  /** The controller that sends questions (the seam). Default: the real one. Tests pass their own. */
   useTurnController?: (scope: ChatScope | null) => ChatTurnController;
   /** Injected input mode for the question box (tests). Default: the pointer type decides. */
   touchInput?: boolean;
@@ -36,8 +38,14 @@ const LINK_CLASS = "btn btn-outline min-h-[44px] inline-flex items-center justif
 //
 // Every error is turned into a code and a fixed text by the chat error mapper before it reaches this component.
 // The controller's own turn state holds codes only. Nothing the student typed or received is stored, logged or put in the address.
+//
+// The turn (step 6b-7): while it runs, Stop sits beside Send and the message list is busy. When it ends, the controller says what
+// to show (a notice, or an error text from the table) and which buttons are allowed: Try again (the same question with the same id,
+// only where it is safe) and Ask again (a new question with a new id). The one polite status region announces "working", "ready",
+// and the notice or error text of the end, never any answer text. After a button of the turn is pressed the focus goes to the
+// question box, so it does not fall to nothing when the button leaves.
 export const ChatPage: React.FC<ChatPageProps> = ({ useTurnController = useChatTurnController, touchInput }) => {
-  const { t, errorText } = useChatLabels();
+  const { t, errorText, turnErrorText } = useChatLabels();
   const { user } = useAuth();
   const location = useLocation();
   const scopeQuery = useScopeClasses(user?.id ?? null);
@@ -55,14 +63,27 @@ export const ChatPage: React.FC<ChatPageProps> = ({ useTurnController = useChatT
   const controller = useTurnController(scope);
   const turn = controller.state;
   const running = turn.phase === "connecting" || turn.phase === "streaming";
-  // The scope is fixed once a chat has its first message.
-  const locked = controller.turns.length > 0 || turn.phase !== "idle";
+  // The scope is fixed once the conversation exists (or while the first question is on its way).
+  const locked = controller.conversationStarted || running;
 
-  const turnFailed = turn.phase === "error" || turn.phase === "interrupted";
-  const turnInfo: ChatErrorInfo | null = turnFailed ? mapChatErrorCode(turn.errorCode ?? (turn.phase === "interrupted" ? "stream_interrupted" : "unknown_error")) : null;
+  const { notice, problem: turnInfo, offers } = controller.presentation;
   const disabledInfo: ChatErrorInfo | null = scopeQuery.error?.code === "chat_disabled" ? scopeQuery.error : turnInfo?.code === "chat_disabled" ? turnInfo : null;
 
-  const statusText = running ? t("status.working") : turn.phase === "done" ? t("status.ready") : "";
+  const noticeText = notice ? t(noticeLabelKey(notice)) : null;
+  const problemText = turnInfo ? turnErrorText(turnInfo.text, turn.language, turnInfo.retryAfterSeconds) : null;
+  const statusText = running
+    ? t("status.working")
+    : turn.phase === "done"
+      ? noticeText
+        ? `${t("status.ready")} ${noticeText}`
+        : t("status.ready")
+      : (problemText ?? noticeText ?? "");
+
+  // A button of the turn leaves the page when it is pressed: the focus goes back to the question box.
+  const act = (action: () => void) => () => {
+    action();
+    composerRef.current?.focus();
+  };
 
   const otherPageLink = (
     <Link to={STUDENT_HOME_PATH} className={LINK_CLASS}>
@@ -113,26 +134,30 @@ export const ChatPage: React.FC<ChatPageProps> = ({ useTurnController = useChatT
           </a>
           <ScopePicker classes={classes} classId={classId} subjectId={chosenSubject?.id ?? null} locked={locked} onChange={setPick} />
         </div>
-        <MessageList turns={controller.turns} />
-        {turnInfo ? (
+        <MessageList turns={controller.turns} busy={running} />
+        {turnInfo || offers.retry || offers.askAgain ? (
           <div className="shrink-0 space-y-2 px-4 pb-2">
-            <Alert variant="danger">{errorText(turnInfo.text, turnInfo.retryAfterSeconds)}</Alert>
-            {turnInfo.action === "retry_later" || turnInfo.action === "wait_and_retry" ? (
-              <Button type="button" variant="outline" className="min-h-[44px]" onClick={controller.retry}>
-                {t("error.retry")}
-              </Button>
-            ) : turnInfo.action === "ask_again" ? (
-              <Button type="button" variant="outline" className="min-h-[44px]" onClick={controller.askAgain}>
-                {t("error.retry")}
-              </Button>
+            {turnInfo ? <TurnProblem info={turnInfo} turnLanguage={turn.language} /> : null}
+            {offers.retry || offers.askAgain ? (
+              <div className="flex flex-wrap gap-3">
+                {offers.retry ? (
+                  <Button type="button" variant="outline" className="min-h-[44px]" onClick={act(controller.retry)}>
+                    {t("error.retry")}
+                  </Button>
+                ) : null}
+                {offers.askAgain ? (
+                  <Button type="button" variant="outline" className="min-h-[44px]" onClick={act(controller.askAgain)}>
+                    {t("error.askAgain")}
+                  </Button>
+                ) : null}
+              </div>
             ) : null}
           </div>
         ) : null}
-        {controller.connected ? null : <p className="shrink-0 px-4 pb-2 text-xs text-text-muted">{t("chat.notConnected")}</p>}
         <div role="status" aria-live="polite" aria-label={t("aria.status")} className="sr-only">
           {statusText}
         </div>
-        <Composer ref={composerRef} busy={running} sendEnabled={scope !== null && controller.connected} onSend={controller.send} touchInput={touchInput} />
+        <Composer ref={composerRef} busy={running} sendEnabled={scope !== null} onSend={controller.send} onStop={act(controller.stop)} touchInput={touchInput} />
       </>
     );
   }

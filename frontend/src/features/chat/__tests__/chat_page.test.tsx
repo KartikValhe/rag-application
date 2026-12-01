@@ -160,10 +160,11 @@ describe("errors always pass the chat error mapper", () => {
     renderChatPage({ fake });
     await screen.findByLabelText(en["aria.composer"]);
     act(() => fake.set({ state: turnState({ phase: "error", errorCode: "stream_interrupted", errorMessage: SENTINEL }) }));
-    await screen.findByText(CHAT_ERROR_TEXTS.stream_interrupted.en);
+    // The text is on the page and, once, in the status region for screen readers.
+    expect((await screen.findAllByText(CHAT_ERROR_TEXTS.stream_interrupted.en)).length).toBe(2);
     expect(document.documentElement.outerHTML).not.toContain(SENTINEL);
     act(() => fake.set({ state: turnState({ phase: "error", errorCode: `weird_${SENTINEL}`, errorMessage: SENTINEL }) }));
-    await screen.findByText(CHAT_ERROR_TEXTS.unknown_error.en);
+    expect((await screen.findAllByText(CHAT_ERROR_TEXTS.unknown_error.en)).length).toBe(2);
     expect(document.documentElement.outerHTML).not.toContain(SENTINEL);
   });
 
@@ -246,22 +247,16 @@ describe("scope picker on the page", () => {
   });
 });
 
-describe("sending is a seam: the stub controller", () => {
-  it("with the default (stub) controller the page says sending is not connected and Send is off", async () => {
-    renderChatPage({ fake: null });
-    await ready();
+describe("sending is a seam: the controller", () => {
+  it("Send stays off until a class and a subject are chosen, and there is no 'not switched on' line any more", async () => {
+    renderChatPage();
     await screen.findByLabelText(en["aria.composer"]);
-    expect(screen.getByText(en["chat.notConnected"])).toBeTruthy();
-    await userEvent.selectOptions(await screen.findByLabelText(en["scope.class.label"]), CLASS_A);
-    await userEvent.selectOptions(screen.getByLabelText(en["scope.subject.label"]), SUBJ_MATH);
+    expect(document.body.textContent).not.toMatch(/not switched on/i);
     await userEvent.type(screen.getByLabelText(en["aria.composer"]), "hello");
     expect((screen.getByRole("button", { name: en["composer.send"] }) as HTMLButtonElement).disabled).toBe(true);
-  });
-
-  it("with a connected controller there is no such notice", async () => {
-    renderChatPage();
-    await ready();
-    expect(screen.queryByText(en["chat.notConnected"])).toBeNull();
+    await userEvent.selectOptions(await screen.findByLabelText(en["scope.class.label"]), CLASS_A);
+    await userEvent.selectOptions(screen.getByLabelText(en["scope.subject.label"]), SUBJ_MATH);
+    expect((screen.getByRole("button", { name: en["composer.send"] }) as HTMLButtonElement).disabled).toBe(false);
   });
 
   it("a question is passed to send() cleaned, and the draft is cleared", async () => {

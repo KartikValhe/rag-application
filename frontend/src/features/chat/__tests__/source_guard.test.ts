@@ -27,11 +27,15 @@ const RULES: Array<{ name: string; re: RegExp; storage?: boolean }> = [
   { name: "console", re: /\bconsole\b/ },
   { name: "localStorage", re: /\blocalStorage\b/, storage: true },
   { name: "sessionStorage", re: /\bsessionStorage\b/ },
-  { name: "storage_method", re: /\.\s*(getItem|setItem|removeItem|clear|key)\s*\(/, storage: true },
+  // One named exception (6b-7, B135): the maths plug-in's own clear(), called on `defaultRenderMath` when the session ends. Any other
+  // `.clear(` (a Map, a store, localStorage) stays banned.
+  { name: "storage_method", re: /\.\s*(getItem|setItem|removeItem|key)\s*\(|(?<!defaultRenderMath)\.\s*clear\s*\(/, storage: true },
   { name: "provider", re: /\bprovider\b/ },
   { name: "model_key", re: /\bmodel_key\b|\bmodelKey\b/ },
   { name: "document_id", re: /\bdocument_id\b|\bdocumentId\b/ },
   { name: "file_name", re: /\bfile_name\b|\bfileName\b/ },
+  // Step 6b-7: the stub controller and its "not switched on" line are gone. No chat file may bring either back.
+  { name: "stub_controller", re: /createStubTurnController|\bnotConnected\b|chat\.notConnected/ },
 ];
 
 // The one file that may touch storage: the key constant has one fixed value, and every storage call uses that constant.
@@ -95,7 +99,7 @@ const MATH_EXTRA_RULES: Array<{ name: string; re: RegExp }> = [
 //  - no title attribute, no data attribute except the two test and structure markers, and every aria-label comes from the labels (t(...));
 //  - no network call of its own (the class list goes through the academic API in useScopeClasses.ts only, and errors are mapped
 //    in scopeData.ts before React sees them), and no reading of raw error fields in a component.
-export const PAGE_DIRS = ["page/", "controller/"];
+export const PAGE_DIRS = ["page/", "controller/", "session/"];
 const PAGE_RULES: Array<{ name: string; re: RegExp }> = [
   { name: "document_title", re: /document\s*\.\s*title/ },
   { name: "history_write", re: /\b(pushState|replaceState)\b/ },
@@ -177,9 +181,17 @@ test("the scanner catches every forbidden pattern (it is not vacuous)", () => {
     ["model_key", "x.model_key"],
     ["document_id", "c.document_id"],
     ["file_name", "c.file_name"],
+    ["stub_controller", "return createStubTurnController()"],
+    ["stub_controller", 'p.textContent = t("chat.notConnected")'],
+    ["stub_controller", "const notConnected = true"],
   ];
   for (const [rule, code] of samples) assert.ok(scanSource(code).includes(rule), rule);
   assert.deepEqual(scanSource("const ok = document_title + providers_list_is_not_matched"), []);
+  // The one named exception (the maths plug-in's clear()) and its limits.
+  assert.deepEqual(scanSource("defaultRenderMath.clear()"), []);
+  assert.ok(scanSource("cache.clear()").includes("storage_method"));
+  assert.ok(scanSource("store.clear()").includes("storage_method"));
+  assert.ok(scanSource("otherMath.clear()").includes("storage_method"));
 });
 
 test("markdown/ self-test: the pure-parser rules catch every banned pattern, and only inside markdown/", () => {
@@ -602,6 +614,14 @@ test("page/ and controller/ files are found, scanned with every rule, and pass",
     "page/scopeData.ts",
     "page/useScopeClasses.ts",
     "controller/ChatTurnController.ts",
+    "controller/chatTurnStore.ts",
+    "controller/frameCoalescer.ts",
+    "controller/types.ts",
+    "session/chatSession.ts",
+    "session/chatSessionCore.ts",
+    "page/OutcomeNotice.tsx",
+    "stream/chatTurnBinding.ts",
+    "turn/presentTurn.ts",
   ]) {
     assert.ok(files.includes(expected), `${expected} must exist and be scanned`);
   }

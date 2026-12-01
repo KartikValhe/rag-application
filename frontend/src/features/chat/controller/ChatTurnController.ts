@@ -1,59 +1,59 @@
-// The seam between the chat page and whatever sends questions (step 6b-6).
+// The hook behind the chat page's controller (steps 6b-6 and 6b-7).
 //
-// The page works against this interface only. 6b-6 supplies a stub that is never connected; 6b-7 supplies the real one (the stream
-// client, the turn reducer, Stop, replace swapping, outcome notices). Nothing here sends anything.
+// The page works against the ChatTurnController interface (controller/types.ts). This file builds it from a turn store
+// (chatTurnStore.ts): one store per signed-in user, a subscription that re-renders the page when the store publishes (at most once per
+// animation frame while tokens arrive), and the two ways a store ends: the page is left (dispose, which aborts the stream) and the
+// session ends (logout or a different person, which resets it).
 //
-// The shape follows the plan: the state of the current turn is the TurnState of turn/reducer.ts, and the "retry" and "ask again"
-// hooks are the two answers of the retry table (stream/retryDecision.ts): `retry` re-sends the same question with the SAME
-// client_request_id (only where the table says "reuse"), `askAgain` sends it as a new question with a NEW id.
-import { useMemo } from "react";
-import type { TurnState } from "../turn/types.ts";
-import { initialTurnState } from "../turn/reducer.ts";
+// There is exactly one controller: this one. A test builds its own hook with createUseChatTurnController and fake dependencies; the
+// production hook below always uses the production dependencies (stream/chatTurnBinding.ts).
+import { useEffect, useMemo, useRef, useSyncExternalStore } from "react";
+import { useAuth } from "@/features/auth/AuthContext";
+import { chatSession } from "../session/chatSession.ts";
+import { productionTurnDeps } from "../stream/chatTurnBinding.ts";
+import { createChatTurnStore, type ChatTurnDeps } from "./chatTurnStore.ts";
+import type { ChatScope, ChatTurnController } from "./types.ts";
 
-/** The class and subject of a chat. Both are required in v1 and fixed after the first question. */
-export interface ChatScope {
-  classId: string;
-  subjectId: string;
+export type { ChatScope, ChatTurnController, ChatTurnView } from "./types.ts";
+
+export function createUseChatTurnController(deps: ChatTurnDeps): (scope: ChatScope | null) => ChatTurnController {
+  return function useChatTurnController(scope: ChatScope | null): ChatTurnController {
+    const { user } = useAuth();
+    const userId = user?.id ?? null;
+    // A different person gets a different store: nothing of the first one's chat can reach the second.
+    const store = useMemo(() => createChatTurnStore(deps), [userId]);
+
+    useEffect(() => {
+      store.attach();
+      const stopListening = chatSession.onEnd(() => store.reset());
+      return () => {
+        stopListening();
+        store.dispose();
+      };
+    }, [store]);
+
+    const scopeRef = useRef<ChatScope | null>(scope);
+    useEffect(() => {
+      scopeRef.current = scope;
+    }, [scope]);
+
+    const snap = useSyncExternalStore(store.subscribe, store.getSnapshot, store.getSnapshot);
+
+    return useMemo<ChatTurnController>(
+      () => ({
+        state: snap.state,
+        turns: snap.turns,
+        presentation: snap.presentation,
+        conversationStarted: snap.conversationStarted,
+        send: (question) => store.send(question, scopeRef.current),
+        stop: () => store.stop(),
+        retry: () => store.retry(scopeRef.current),
+        askAgain: () => store.askAgain(scopeRef.current),
+      }),
+      [snap, store],
+    );
+  };
 }
 
-/** One question and what came back for it. The list is fed from these, never from the network. */
-export interface ChatTurnView {
-  /** A local key for the list. Not a server id. */
-  id: string;
-  /** The question as the student sent it (plain text). */
-  question: string;
-  turn: TurnState;
-}
-
-export interface ChatTurnController {
-  /** False for the stub: the page then says that sending is not switched on and keeps Send off. */
-  readonly connected: boolean;
-  /** The state of the current turn: the last item of `turns`, or the idle state when there is none. */
-  readonly state: TurnState;
-  /** Every turn of this chat, oldest first (the current one last). Empty before the first question. */
-  readonly turns: readonly ChatTurnView[];
-  /** Send a question that already passed prepareQuestion. Does nothing while a turn is running. */
-  send(question: string): void;
-  /** Stop the running turn. */
-  stop(): void;
-  /** Send the same question again with the same client_request_id (after a wait, where the retry table allows it). */
-  retry(): void;
-  /** Ask the same question as a new turn, with a new client_request_id. */
-  askAgain(): void;
-}
-
-const NO_TURNS: readonly ChatTurnView[] = [];
-
-function noop(): void {
-  // The stub does nothing, on purpose: it is not connected.
-}
-
-/** A controller that is not connected: idle state, no turns, and every action does nothing. */
-export function createStubTurnController(): ChatTurnController {
-  return { connected: false, state: initialTurnState, turns: NO_TURNS, send: noop, stop: noop, retry: noop, askAgain: noop };
-}
-
-/** The controller the page uses by default. 6b-7 replaces the body of this hook with the real one. The scope is for that step. */
-export function useChatTurnController(_scope: ChatScope | null): ChatTurnController {
-  return useMemo(() => createStubTurnController(), []);
-}
+/** The controller the page uses by default. */
+export const useChatTurnController = createUseChatTurnController(productionTurnDeps);

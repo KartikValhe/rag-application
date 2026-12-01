@@ -19,6 +19,8 @@ export interface ChatLabels {
   pickLanguage: (turnLanguage: unknown) => UiLanguage;
   /** An error text row in the UI language, with "{n}" filled from seconds. */
   errorText: (text: ChatErrorText, seconds?: number) => string;
+  /** An error text row of a turn: in the turn's own language when it is en or mr (and allowed), else the UI language. */
+  turnErrorText: (text: ChatErrorText, turnLanguage: unknown, seconds?: number) => string;
 }
 
 export function useChatLabels(): ChatLabels {
@@ -30,5 +32,10 @@ export function useChatLabels(): ChatLabels {
     (text: ChatErrorText, seconds?: number) => fillSlots(pickErrorText(text, language, marathiEnabled), { n: seconds }),
     [language, marathiEnabled],
   );
-  return { t, language, marathiEnabled, pickLanguage, errorText };
+  const turnErrorText = useCallback(
+    (text: ChatErrorText, turnLanguage: unknown, seconds?: number) =>
+      fillSlots(pickErrorText(text, pickTextLanguage(turnLanguage, language, marathiEnabled), marathiEnabled), { n: seconds }),
+    [language, marathiEnabled],
+  );
+  return { t, language, marathiEnabled, pickLanguage, errorText, turnErrorText };
 }

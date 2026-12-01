@@ -78,6 +78,10 @@ export function turnReducer(state: TurnState, action: TurnAction): TurnState {
     case "protocolError":
       return isActive(state) ? protocolError(state, action.code, action.position ?? null) : state;
 
+    case "failed":
+      // Nothing was stored for an error before the stream, so the stored row is not the truth: no history reload.
+      return isActive(state) ? { ...state, phase: "error", errorCode: action.code, errorMessage: null, partial: false } : state;
+
     case "event":
       return applyEvent(state, action.event);
   }

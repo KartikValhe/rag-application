@@ -9,6 +9,7 @@ import * as AuthContextModule from "@/features/auth/AuthContext";
 import { academicApi } from "@/features/academic/api/academicApi";
 import { ChatPage } from "../page/ChatPage";
 import { initialTurnState } from "../turn/reducer";
+import { presentTurn } from "../turn/presentTurn";
 import type { TurnState } from "../turn/types";
 import type { ChatScope, ChatTurnController, ChatTurnView } from "../controller/ChatTurnController";
 
@@ -53,15 +54,15 @@ export interface FakeController {
   scopes: Array<ChatScope | null>;
   calls: { stop: number; retry: number; askAgain: number };
   /** Replace what the controller reports. */
-  set: (next: { state?: TurnState; turns?: ChatTurnView[]; connected?: boolean }) => void;
+  set: (next: { state?: TurnState; turns?: ChatTurnView[] }) => void;
 }
 
 /**
  * A controller whose state the test sets by hand. send() only records the question (and, with
  * `startsTurnOnSend`, adds a turn that is running, like the real one will).
  */
-export function createFakeController(initial: { connected?: boolean; state?: TurnState; turns?: ChatTurnView[]; startsTurnOnSend?: boolean } = {}): FakeController {
-  let snapshot = { connected: initial.connected ?? true, state: initial.state ?? turnState(), turns: initial.turns ?? [] };
+export function createFakeController(initial: { state?: TurnState; turns?: ChatTurnView[]; startsTurnOnSend?: boolean } = {}): FakeController {
+  let snapshot = { state: initial.state ?? turnState(), turns: initial.turns ?? [] };
   const listeners = new Set<() => void>();
   const emit = () => listeners.forEach((l) => l());
   const fake: FakeController = {
@@ -82,9 +83,11 @@ export function createFakeController(initial: { connected?: boolean; state?: Tur
         () => snapshot,
       );
       return {
-        connected: snap.connected,
         state: snap.state,
         turns: snap.turns,
+        // What the real controller derives from the state alone (the fakes hold no record of how a turn ended).
+        presentation: presentTurn(snap.state, null),
+        conversationStarted: snap.turns.length > 0 || snap.state.phase !== "idle",
         send(question: string) {
           fake.sent.push(question);
           if (initial.startsTurnOnSend) {
@@ -120,8 +123,10 @@ export interface RenderOptions {
   userId?: string;
   route?: string;
   classes?: unknown;
-  /** A fake controller; `null` means the real default (the stub that is not connected). */
+  /** A fake controller; `null` means the real default controller (6b-7). */
   fake?: FakeController | null;
+  /** A hook to use instead (the real controller over synthetic streams). Wins over `fake`. */
+  useController?: (scope: ChatScope | null) => ChatTurnController;
   touchInput?: boolean;
   client?: QueryClient;
 }
@@ -144,14 +149,14 @@ export function renderChatPage(options: RenderOptions = {}) {
       <MemoryRouter initialEntries={[options.route ?? "/chat"]} future={ROUTER_FUTURE}>
         <Probe />
         <Routes>
-          <Route path="/chat" element={<ChatPage useTurnController={fake?.useController} touchInput={options.touchInput ?? false} />} />
+          <Route path="/chat" element={<ChatPage useTurnController={options.useController ?? fake?.useController} touchInput={options.touchInput ?? false} />} />
           <Route path="/student/dashboard" element={<div>DASHBOARD PAGE</div>} />
           <Route path="*" element={<div>OTHER PAGE</div>} />
         </Routes>
       </MemoryRouter>
     </QueryClientProvider>,
   );
-  // With `fake: null` the page uses the real stub controller and the returned `fake` must not be used.
+  // With `fake: null` the page uses the real default controller and the returned `fake` must not be used.
   return { ...utils, client, fake: fake as FakeController };
 }
 

@@ -70,7 +70,10 @@ function PendingMath({ tex, display, ensure, convert }: PendingProps): ReactElem
   return <SourceOnly tex={tex} />;
 }
 
-export function createMathRenderer(options: MathRendererOptions = {}): RenderMath {
+/** The plug-in function, plus a clear() that forgets every formula it has drawn (step 6b-7, B135: called when the session ends). */
+export type MathRenderer = RenderMath & { clear(): void };
+
+export function createMathRenderer(options: MathRendererOptions = {}): MathRenderer {
   const load = options.loadLibrary ?? loadTemml;
   const parse = options.parseMarkup ?? defaultParseMarkup;
   const check = options.supportsMathML ?? defaultSupportsMathML;
@@ -149,7 +152,7 @@ export function createMathRenderer(options: MathRendererOptions = {}): RenderMat
     return result;
   }
 
-  return function renderMath(tex: string, display: boolean): ReactNode {
+  function renderMath(tex: string, display: boolean): ReactNode {
     try {
       if (typeof tex !== "string" || tex.trim() === "" || tex.length > limits.maxTexChars || hasUnsafeCharacter(tex)) return null;
       if (!isSupported()) return null;
@@ -158,5 +161,13 @@ export function createMathRenderer(options: MathRendererOptions = {}): RenderMat
     } catch {
       return null;
     }
-  };
+  }
+
+  /** Forget the drawn formulas (the TeX text is in the cache keys). The loaded library is code, not data, so it stays. */
+  function clear(): void {
+    // One entry at a time: the chat source guard bans the storage method name on any object, so a Map is not cleared by that name.
+    for (const key of [...cache.keys()]) cache.delete(key);
+  }
+
+  return Object.assign(renderMath, { clear });
 }

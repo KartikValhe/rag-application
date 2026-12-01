@@ -50,17 +50,20 @@ export const LABEL_WHERE = {
   "notice.passages_only": "Answer notice (6b-7): only passages from the class material are shown",
   "notice.refused": "Answer notice (6b-7): the question was refused (the refusal sentence itself comes from the server)",
   "notice.schedule": "Answer notice (6b-7): the answer comes from the timetable",
+  "notice.unknown": "Answer notice (6b-7): the server sent an outcome this version does not know; shown with the answer, never as an error",
+  "notice.duplicate": "Turn notice (6b-7): the server says this question was already received (409); nothing is sent again, the stored answer comes with the history in 6b-10",
 
   // ----- limits, stream state (6b-7, 6b-9) -----
   "limit.retry": "Limit banner (6b-9): try again in {n} seconds",
   "stream.reconnecting": "Streaming turn (6b-9): the stream stalled, trying to reconnect",
-  "stream.interrupted": "Streaming turn (6b-9): the stream ended early, the student can ask again",
+  "stream.interrupted": "Turn notice (6b-7, also 6b-9): the answer stopped part-way (the stream died, stalled, or the student pressed Stop); the student can ask again",
 
   // ----- empty and loading states, generic errors (6b-6 to 6b-10) -----
   "state.empty": "Chat page (6b-6): empty chat, invitation to ask a first question",
   "state.loading": "Chat page, history sheet (6b-6, 6b-10): loading",
   "error.generic": "Any chat screen (6b-6 to 6b-10): a generic error with no special code",
   "error.retry": "Any chat screen (6b-6 to 6b-10): retry button on an error",
+  "error.askAgain": "Chat page (6b-7): button that asks the same question again as a new question (after Stop, an interrupted answer, a stream error or a refusal)",
 
   // ----- language switch (6b-4) -----
   "language.label": "Language switch (6b-4): label of the group",
@@ -83,7 +86,7 @@ export const LABEL_WHERE = {
   "chat.noClasses.body": "Chat page (6b-6): empty state text, the student is in no class",
   "chat.disabled.title": "Chat page (6b-6): title of the state shown when the study assistant is switched off for the organisation (503 chat_disabled); the explanation under it is the error table text",
   "chat.otherPage": "Chat page (6b-6): link to the student's other main page, shown in the empty, switched-off and error states so the landing page is never a dead end",
-  "chat.notConnected": "Composer (6b-6): shown while sending is not connected yet (the stub controller); removed in 6b-7",
+  "chat.jumpLatest": "Message list (6b-7): button that scrolls back to the newest text after the student scrolled up while an answer streams",
   "status.working": "Status line for screen readers (6b-6): an answer is being prepared; announced once, never per token",
   "status.ready": "Status line for screen readers (6b-6): the answer is complete; announced once",
   "message.you": "Message list (6b-6): speaker label above the student's own question",

@@ -39,4 +39,6 @@ export type TurnAction =
   | { type: "streamEnded" }
   | { type: "networkError" }
   | { type: "stall" }
-  | { type: "protocolError"; code: string; position?: number };
+  | { type: "protocolError"; code: string; position?: number }
+  /** An error before the stream (a failed create or a non-2xx answer), already mapped to a code of the error table. Step 6b-7. */
+  | { type: "failed"; code: string };

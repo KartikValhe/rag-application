@@ -10,6 +10,7 @@ import { AppShell } from "@/components/layout/AppShell";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { NextLectureCard } from "@/features/timetable";
 import { getDocumentActions } from "@/features/documents/utils/documentPolicy";
+import { STUDENT_CHAT_PATH } from "@/features/auth/landing";
 import {
   GraduationCap,
   ShieldCheck,
@@ -203,23 +204,31 @@ export const DashboardPage: React.FC = () => {
                 <CardTitle className="text-lg">AI Knowledge Base</CardTitle>
               </div>
               <Badge variant="primary" size="sm">
-                {isStudentView ? "Coming in Phase 6" : "Materials available, chat in Phase 6"}
+                {isStudentView ? "Available now" : "Materials available, chat in Phase 6"}
               </Badge>
             </div>
             <CardDescription>
               {isTeacherView
                 ? "Upload course materials and check what the search finds in them."
                 : isStudentView
-                ? "Curriculum-grounded AI tutor chat with citations, sources, and instant answers."
+                ? "Ask questions about your class material and get answers written from it."
                 : "Review course materials, usage and limits for your organisation."}
             </CardDescription>
           </CardHeader>
           <CardContent className="pt-2 text-xs text-text-muted">
             <p>
               {isStudentView
-                ? "Ask questions about your classes and get answers with sources. This unlocks in Phase 6."
+                ? "Pick a class and a subject, then ask. Answers come from the material your teachers published."
                 : "You can upload course materials, check them for flagged passages, publish them and try the search. Student questions with sources come in Phase 6."}
             </p>
+            {isStudentView && (
+              <Link to={STUDENT_CHAT_PATH} className="mt-3 block">
+                <Button variant="primary" size="sm" className="w-full justify-between">
+                  <span>Open the Study Assistant</span>
+                  <ArrowRight className="w-4 h-4 ml-1" />
+                </Button>
+              </Link>
+            )}
             {!isStudentView && canViewMaterials && (
               <Link to={materialsPath} className="mt-3 block">
                 <Button variant="primary" size="sm" className="w-full justify-between">

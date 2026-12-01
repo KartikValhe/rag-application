@@ -11,6 +11,8 @@ export interface ComposerProps {
   sendEnabled: boolean;
   /** Called with the cleaned question (prepareQuestion). The box is emptied right after. */
   onSend: (question: string) => void;
+  /** Stop the running turn. The Stop button shows only while a turn runs (busy) and only when this is given. */
+  onStop?: () => void;
   /** Injected input mode. Without it the pointer type decides: a coarse pointer (a finger) is a touch device. */
   touchInput?: boolean;
 }
@@ -27,7 +29,9 @@ function pointerIsCoarse(): boolean {
 // - The draft lives in this component's state only: never in storage, never logged, never in the address or an attribute, and it is
 //   lost when the page is left. The counter and the limit come from the same rule that checks the question before sending.
 // - The box grows with its lines up to MAX_ROWS and then scrolls inside itself.
-export const Composer = forwardRef<HTMLTextAreaElement, ComposerProps>(function Composer({ busy, sendEnabled, onSend, touchInput }, outerRef) {
+// - While a turn runs, a Stop button (44 px, a real button, so Enter and Space work) sits beside Send. After a send the focus is in the
+//   box, so a press of the Send button does not leave it on a button that turns off.
+export const Composer = forwardRef<HTMLTextAreaElement, ComposerProps>(function Composer({ busy, sendEnabled, onSend, onStop, touchInput }, outerRef) {
   const { t, errorText } = useChatLabels();
   const [text, setText] = useState("");
   const [rows, setRows] = useState(1);
@@ -75,6 +79,7 @@ export const Composer = forwardRef<HTMLTextAreaElement, ComposerProps>(function 
     draftRef.current = "";
     setText("");
     onSend(current.prepared);
+    innerRef.current?.focus();
   };
 
   return (
@@ -125,6 +130,11 @@ export const Composer = forwardRef<HTMLTextAreaElement, ComposerProps>(function 
             }
           }}
         />
+        {busy && onStop ? (
+          <Button type="button" variant="outline" className="min-h-[44px] min-w-[44px] shrink-0" onClick={onStop}>
+            {t("composer.stop")}
+          </Button>
+        ) : null}
         <Button type="button" className="min-h-[44px] min-w-[44px] shrink-0" disabled={!canSend} onClick={submit}>
           {t("composer.send")}
         </Button>

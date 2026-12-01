@@ -339,3 +339,20 @@ test("a table of every phase transition for every action never throws and always
     }
   }
 });
+
+// ---- step 6b-7: "failed" (an error before the stream: the controller maps it, the reducer keeps a code only) ----
+
+test("failed: an active turn becomes an error with the code and no server text", () => {
+  const sent = turnReducer(initialTurnState, { type: "send", clientRequestId: "id-1" });
+  const s = turnReducer(sent, { type: "failed", code: "chat_rate_limit_exceeded" });
+  assert.equal(s.phase, "error");
+  assert.equal(s.errorCode, "chat_rate_limit_exceeded");
+  assert.equal(s.errorMessage, null);
+  assert.equal(s.clientRequestId, "id-1", "the id of the first try is kept for a resend");
+  assert.equal(s.text, "");
+  assert.equal(s.partial, false);
+});
+
+test("failed: ignored when no turn is active", () => {
+  assert.equal(turnReducer(initialTurnState, { type: "failed", code: "not_found" }), initialTurnState);
+});
