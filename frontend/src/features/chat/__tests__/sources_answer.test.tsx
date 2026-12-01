@@ -88,7 +88,9 @@ describe("chips", () => {
     expect(b.tagName).toBe("BUTTON");
     expect(b.getAttribute("type")).toBe("button");
     expect(b.className).toMatch(/after:h-11/);
-    expect(b.className).toMatch(/after:w-11/);
+    // 6b-9 (B146): the touch box is the chip plus a reach on both sides (a fixed 44 px width made neighbouring boxes overlap).
+    expect(b.className).toMatch(/after:-inset-x-1\.5/);
+    expect(b.className).not.toMatch(/after:w-11/);
     expect(b.className).toMatch(/focus-visible:ring-2/);
   });
 

@@ -48,20 +48,20 @@ export const CHAT_ERROR_TEXTS: Record<string, ChatErrorText> = {
     mr: "हा प्रश्न आधीच पाठवला गेला आहे. उत्तर पाहण्यासाठी चॅट पुन्हा लोड करा.",
   },
   chat_rate_limit_exceeded: {
-    en: "You are asking too quickly. Please wait {n} seconds and try again.",
-    mr: "तुम्ही खूप वेगाने प्रश्न विचारत आहात. कृपया {n} सेकंद थांबा आणि पुन्हा प्रयत्न करा.",
+    en: "You are asking questions too quickly. Please slow down a little.",
+    mr: "तुम्ही खूप वेगाने प्रश्न विचारत आहात. कृपया थोडे सावकाश विचारा.",
   },
   chat_daily_limit_reached: {
-    en: "You have reached today's limit of questions. Please try again later.",
-    mr: "आजची प्रश्नांची मर्यादा संपली आहे. कृपया नंतर पुन्हा प्रयत्न करा.",
+    en: "You have used all your questions for today. Please come back later.",
+    mr: "आजचे सर्व प्रश्न तुम्ही वापरले आहेत. कृपया नंतर परत या.",
   },
   chat_stream_in_progress: {
     en: "An answer is still being written. Please wait until it is finished.",
     mr: "एक उत्तर अजून लिहिले जात आहे. ते पूर्ण होईपर्यंत कृपया थांबा.",
   },
   chat_busy: {
-    en: "The study assistant is busy. Please try again in {n} seconds.",
-    mr: "अभ्यास सहाय्यक सध्या व्यस्त आहे. कृपया {n} सेकंदांनी पुन्हा प्रयत्न करा.",
+    en: "The study assistant is busy right now. Please wait a little.",
+    mr: "अभ्यास सहाय्यक सध्या व्यस्त आहे. कृपया थोडा वेळ थांबा.",
   },
   conversation_rate_limit_exceeded: {
     en: "You have started too many new chats in the last hour. Please wait a while.",

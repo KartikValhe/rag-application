@@ -1,4 +1,4 @@
-import { forwardRef, useCallback, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { forwardRef, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Button } from "@/components/ui/Button";
 import { useChatLabels } from "../i18n/useChatLabels";
 import { mapChatErrorCode } from "../errors/chatErrors";
@@ -13,6 +13,8 @@ export interface ComposerProps {
   onSend: (question: string) => void;
   /** Stop the running turn. The Stop button shows only while a turn runs (busy) and only when this is given. */
   onStop?: () => void;
+  /** Told whenever the box goes from empty to not empty or back (step 6b-9): an edited question is a different question. */
+  onDraftChange?: (hasText: boolean) => void;
   /** Injected input mode. Without it the pointer type decides: a coarse pointer (a finger) is a touch device. */
   touchInput?: boolean;
 }
@@ -31,7 +33,7 @@ function pointerIsCoarse(): boolean {
 // - The box grows with its lines up to MAX_ROWS and then scrolls inside itself.
 // - While a turn runs, a Stop button (44 px, a real button, so Enter and Space work) sits beside Send. After a send the focus is in the
 //   box, so a press of the Send button does not leave it on a button that turns off.
-export const Composer = forwardRef<HTMLTextAreaElement, ComposerProps>(function Composer({ busy, sendEnabled, onSend, onStop, touchInput }, outerRef) {
+export const Composer = forwardRef<HTMLTextAreaElement, ComposerProps>(function Composer({ busy, sendEnabled, onSend, onStop, onDraftChange, touchInput }, outerRef) {
   const { t, errorText } = useChatLabels();
   const [text, setText] = useState("");
   const [rows, setRows] = useState(1);
@@ -49,6 +51,11 @@ export const Composer = forwardRef<HTMLTextAreaElement, ComposerProps>(function 
     },
     [outerRef],
   );
+
+  const hasText = text.trim().length > 0;
+  useEffect(() => {
+    onDraftChange?.(hasText);
+  }, [hasText, onDraftChange]);
 
   const touch = touchInput ?? pointerIsCoarse();
   const status = useMemo(() => questionStatus(text), [text]);

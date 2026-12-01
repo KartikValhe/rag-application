@@ -42,8 +42,6 @@ export const LABEL_WHERE = {
   "sources.page": "Sources sheet (6b-8): a passage from page {n}",
   "sources.slide": "Sources sheet (6b-8): a passage from slide {n}",
   "sources.section": "Sources sheet (6b-8): a passage from a section",
-  "sources.open": "Not used since 6b-8 (the sources disclosure is a button named by sources.title with a count, and aria-expanded tells open from closed); kept for the owner to drop",
-  "sources.close": "Not used since 6b-8 (see sources.open); kept for the owner to drop",
   "sources.chip": "Answer (6b-8): accessible name of the small number chip in the answer text and of each source, for example Source 2; the number is the only variable part, never any document text",
   "sources.pages": "Sources panel (6b-8): location line of a passage that spans several pages, {n} is two page numbers joined by sources.rangeTo, for example 3 to 5",
   "sources.slides": "Sources panel (6b-8): location line of a passage that spans several slides, {n} is two slide numbers joined by sources.rangeTo, for example 2 to 4",
@@ -58,7 +56,10 @@ export const LABEL_WHERE = {
   "notice.duplicate": "Turn notice (6b-7): the server says this question was already received (409); nothing is sent again, the stored answer comes with the history in 6b-10",
 
   // ----- limits, stream state (6b-7, 6b-9) -----
-  "limit.retry": "Limit banner (6b-9): try again in {n} seconds",
+  "limit.retry": "Countdown under an error that offers Try again after a wait (6b-9): Try again in {n} seconds; the number is the seconds left, shown from 120 s down, and is not in a live region",
+  "limit.retryMinutes": "Countdown (6b-9): shown instead of a number while more than 120 seconds are left, a plain Try again in a few minutes; the button stays off until the real time has passed",
+  "limit.ready": "Countdown (6b-9): the wait is over and Try again is on; also the one announcement in the status region when the countdown ends",
+  "poll.working": "Chat page (6b-9): small status while the app looks for an answer the server may still be writing or has stored (after the connection died, or after a 409); also announced once in the status region",
   "stream.reconnecting": "Streaming turn (6b-9): the stream stalled, trying to reconnect",
   "stream.interrupted": "Turn notice (6b-7, also 6b-9): the answer stopped part-way (the stream died, stalled, or the student pressed Stop); the student can ask again",
 

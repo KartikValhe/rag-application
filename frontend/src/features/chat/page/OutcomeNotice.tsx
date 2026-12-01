@@ -2,6 +2,10 @@ import React from "react";
 import { useChatLabels } from "../i18n/useChatLabels";
 import { noticeLabelKey, type NoticeKind } from "../turn/presentTurn";
 import type { ChatErrorInfo } from "../errors/chatErrors";
+import type { CountdownDisplay } from "../limits/countdown";
+import type { LabelKey } from "../i18n/labelKeys";
+import type { SlotParams } from "../i18n/format";
+import type { WaitView } from "../controller/waitCountdown";
 
 // Two small plain-text lines of the chat (step 6b-7). Neither is a live region: the one polite status region of the page announces
 // them (once, never per token), so a screen reader is not told twice.
@@ -10,6 +14,42 @@ import type { ChatErrorInfo } from "../errors/chatErrors";
 export const OutcomeNotice: React.FC<{ kind: NoticeKind }> = ({ kind }) => {
   const { t } = useChatLabels();
   return <p className="text-xs text-text-muted">{t(noticeLabelKey(kind))}</p>;
+};
+
+/** The words of a countdown display: the seconds, "a few minutes" above 120 s, or "You can try again now". */
+export function countdownLabel(t: (key: LabelKey, params?: SlotParams) => string, display: CountdownDisplay): string {
+  switch (display.kind) {
+    case "seconds":
+      return t("limit.retry", { n: display.n });
+    case "minutes":
+      return t("limit.retryMinutes");
+    default:
+      return t("limit.ready");
+  }
+}
+
+/**
+ * The countdown under an error that offers Try again after a wait (step 6b-9). Plain text, NOT a live region: the one polite status
+ * region of the page announces the start and the end, so a screen reader is not told every second. The number is computed from an
+ * end timestamp by the store, and changes at most once a second.
+ */
+export const CountdownLine: React.FC<{ wait: WaitView }> = ({ wait }) => {
+  const { t } = useChatLabels();
+  return (
+    <p data-testid="limit-countdown" className="text-sm font-medium text-text-muted">
+      {countdownLabel(t, wait.display)}
+    </p>
+  );
+};
+
+/** "Still working on your answer": the app is looking for an answer that may be stored already (step 6b-9). Not a live region. */
+export const PollingLine: React.FC = () => {
+  const { t } = useChatLabels();
+  return (
+    <p data-testid="poll-working" className="text-sm text-text-muted">
+      {t("poll.working")}
+    </p>
+  );
 };
 
 /**

@@ -753,3 +753,32 @@ test("only sources/ and page/MessageList.tsx know the sources panel; the answer 
     if (file.startsWith("render/")) assert.ok(!/sources\//.test(content), `${file}: render/ must not import the sources panel`);
   }
 });
+
+// Step 6b-9: the countdown, the polling and the chip sizing are new files. They must be inside the guard, not beside it.
+test("the 6b-9 files exist, are scanned by the guard, and pass", () => {
+  const files = relFiles();
+  for (const expected of [
+    "limits/countdown.ts",
+    "limits/waitPolicy.ts",
+    "controller/waitCountdown.ts",
+    "controller/pendingPoller.ts",
+    "controller/storedTurn.ts",
+    "controller/time.ts",
+    "sources/chipSizing.ts",
+    "lab/LimitsLab.tsx",
+  ]) {
+    assert.ok(files.includes(expected), `${expected} must exist`);
+    const content = fs.readFileSync(path.join(chatDir, expected), "utf-8");
+    assert.deepEqual(scanSource(content, expected), [], `${expected} uses a forbidden pattern`);
+  }
+});
+
+test("the guard sees the new files: logging, storage and network calls would be caught in them", () => {
+  for (const file of ["limits/countdown.ts", "controller/waitCountdown.ts", "controller/pendingPoller.ts", "controller/storedTurn.ts"]) {
+    assert.ok(scanSource("console.log(question)", file).includes("console"), `${file} console`);
+    assert.ok(scanSource("localStorage.setItem('q', question)", file).includes("localStorage"), `${file} storage`);
+  }
+  for (const file of ["controller/waitCountdown.ts", "controller/pendingPoller.ts", "controller/storedTurn.ts"]) {
+    assert.ok(scanSource("fetch('/x')", file).includes("network_call"), `${file} network`);
+  }
+});

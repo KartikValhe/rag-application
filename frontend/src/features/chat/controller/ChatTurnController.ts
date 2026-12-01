@@ -37,6 +37,16 @@ export function createUseChatTurnController(deps: ChatTurnDeps): (scope: ChatSco
       scopeRef.current = scope;
     }, [scope]);
 
+    // The tab is visible again (a sleeping tab, a phone that was locked): the countdown reads the clock at once and a pending poll
+    // runs now instead of waiting for its slot.
+    useEffect(() => {
+      const onVisible = () => {
+        if (document.visibilityState === "visible") store.resume();
+      };
+      document.addEventListener("visibilitychange", onVisible);
+      return () => document.removeEventListener("visibilitychange", onVisible);
+    }, [store]);
+
     const snap = useSyncExternalStore(store.subscribe, store.getSnapshot, store.getSnapshot);
 
     return useMemo<ChatTurnController>(
@@ -45,6 +55,8 @@ export function createUseChatTurnController(deps: ChatTurnDeps): (scope: ChatSco
         turns: snap.turns,
         presentation: snap.presentation,
         conversationStarted: snap.conversationStarted,
+        wait: snap.wait,
+        polling: snap.polling,
         send: (question) => store.send(question, scopeRef.current),
         stop: () => store.stop(),
         retry: () => store.retry(scopeRef.current),

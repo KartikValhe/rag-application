@@ -34,8 +34,6 @@ export const en: LabelTable = {
   "sources.page": "Page {n}",
   "sources.slide": "Slide {n}",
   "sources.section": "Section",
-  "sources.open": "Show sources",
-  "sources.close": "Close sources",
   "sources.chip": "Source {n}",
   "sources.pages": "Pages {n}",
   "sources.slides": "Slides {n}",
@@ -48,7 +46,10 @@ export const en: LabelTable = {
   "notice.unknown": "This answer may not be complete.",
   "notice.duplicate": "We already received this question.",
 
-  "limit.retry": "Please try again in {n} seconds.",
+  "limit.retry": "Try again in {n} seconds",
+  "limit.retryMinutes": "Try again in a few minutes",
+  "limit.ready": "You can try again now",
+  "poll.working": "Still working on your answer",
   "stream.reconnecting": "Reconnecting…",
   "stream.interrupted": "The answer stopped part-way. You can ask again.",
 

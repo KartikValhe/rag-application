@@ -249,13 +249,19 @@ describe("errors", () => {
     expect(screen.getByText(/Props are inputs \[S1\]/)).toBeTruthy();
   });
 
-  it("429: our text with the wait, Try again reuses the SAME id, and the page never shows the server's words", async () => {
+  it("429: our own text and a countdown, Try again reuses the SAME id once the wait is over, and the page never shows the server's words", async () => {
     const { rig } = await mount([() => jsonResponse(429, detail("chat_rate_limit_exceeded", SERVER_MESSAGE_SENTINEL, { retry_after_seconds: 7 }), { "retry-after": "7" }), streamOf(STREAMS.answered)]);
     await ask("Q?");
     await finishStream(rig);
-    await findVisible(fillRetrySlot(CHAT_ERROR_TEXTS.chat_rate_limit_exceeded.en, 7));
+    await findVisible(CHAT_ERROR_TEXTS.chat_rate_limit_exceeded.en);
+    await findVisible(fillRetrySlot(en["limit.retry"], 7));
     expect(document.body.innerHTML).not.toContain(SERVER_MESSAGE_SENTINEL);
     expect(maybeButton(en["error.askAgain"])).toBeNull();
+    expect((button(en["error.retry"]) as HTMLButtonElement).disabled).toBe(true);
+    await act(async () => {
+      await rig.time.advance(7000);
+    });
+    expect((button(en["error.retry"]) as HTMLButtonElement).disabled).toBe(false);
     await userEvent.click(button(en["error.retry"]));
     await finishStream(rig);
     await waitFor(() => expect(rig.fetch.calls.length).toBe(2));
@@ -264,8 +270,9 @@ describe("errors", () => {
     expect(status().textContent).toBe(en["status.ready"]);
   });
 
-  it("409 duplicate: a plain notice, nothing is sent again, the question box is free", async () => {
-    const { rig } = await mount([() => jsonResponse(409, detail("duplicate_request", SERVER_MESSAGE_SENTINEL, { message_id: "ad9f4ae1-5c3a-4dcf-b9dc-1f41bbd96800", outcome: "answered" })), streamOf(STREAMS.answered)]);
+  it("409 duplicate without a usable message id: the plain notice, nothing is sent again, the question box is free", async () => {
+    // With a usable id the stored answer is reloaded instead (6b-9, limits_page.test.tsx and limitsStore.test.ts).
+    const { rig } = await mount([() => jsonResponse(409, detail("duplicate_request", SERVER_MESSAGE_SENTINEL, { message_id: "not-a-uuid", outcome: "answered" })), streamOf(STREAMS.answered)]);
     await ask("Q?");
     await finishStream(rig);
     await findVisible(en["notice.duplicate"]);
@@ -314,6 +321,11 @@ describe("errors", () => {
     const { rig } = await mount([streamOf([wire.meta(), wire.token("Props are")])]);
     await ask("Q?");
     await finishStream(rig);
+    // 6b-9: the stored answer is looked for first. With none found, the poll gives up at its cap and the notice appears.
+    await findVisible(en["poll.working"]);
+    await act(async () => {
+      await rig.time.advance(200_000);
+    });
     await findVisible(en["stream.interrupted"]);
     expect(screen.getByText(/Props are/)).toBeTruthy();
     expect(button(en["error.askAgain"])).toBeTruthy();

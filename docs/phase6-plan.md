@@ -1874,6 +1874,52 @@ Citation chips and the sources panel. Frontend only; no backend, no dependency. 
 
 **Limits.** No browser, phone or backend run. The chip's touch box and the focus behaviour are checked only through class names and jsdom (which has no layout), so the phone check (10b) decides. Opening a source scrolls the list inside the message log; the log's "Jump to latest" button may appear after that, which is the existing rule for scrolling away from the end.
 
+#### 6b-9 build record (2026-12-01, not committed)
+
+Limits and capacity UX, plus housekeeping. Frontend only; no backend, no dependency; `src/api/client.ts` (SHA-256 `c0bed381...`, unchanged), the parser, the renderer, the maths plug-in, the rules of `stream/retryDecision.ts` and everything in `sources/` except the chip sizing are untouched. Nothing was run against a real backend, a provider or a real stream: every stream is built from the contract, read by the REAL stream client over a fake fetch; the clock and the timers are manual.
+
+**What it is.**
+- `limits/countdown.ts` (pure): a countdown is an END TIMESTAMP; remaining seconds, the display bucket (`seconds` up to 120, `minutes` above, `ready`) and the time to the next tick are always computed from the clock that is passed in, never by counting ticks.
+- `limits/waitPolicy.ts`: the wait is `retry_after_seconds` (the contract field; the owner's brief called it `retry_after`) from the body, which the error mapper has already read (body, then the `Retry-After` header where readable (B116), then 30 s); where the mapper found none, a fixed default per code (below).
+- `controller/waitCountdown.ts`: the store over the model, with an injected clock and injected timers. One timer, landing on the moment the shown number changes (at most once a second); the view object is reused while nothing changed; `startDisplay` is constant for one countdown (the announcement is made from it).
+- `controller/pendingPoller.ts`: a generic poller (pure schedule `pollDelayMs`, injected clock, timers and `check`); one check in flight at any time; a total cap; cancel drops the callbacks.
+- `controller/storedTurn.ts`: a stored message row read as the state and end of a turn, so the answer arrives through the normal path (same notices, same source chips, same buttons).
+- `controller/chatTurnStore.ts`: starts the countdown when the retry table says "send the same id after a wait"; refuses Try again and Send while it runs (not only hidden by the page); starts the poller when the stream ended after `meta` and for a 409 with a usable `message_id`; `resume()` (tab visible again) re-reads the clock and nudges the poller; `reset()`, `dispose()` and a new question stop both. The hook listens to `visibilitychange`.
+- Page: under the error text a countdown line (plain text, not a live region), a grey "Try again" until the end, "Still working on your answer" while polling; Send is off while the countdown runs but the box stays usable; if the box holds text when the wait ends, Try again is replaced by Send (a NEW id: an edited question is a different question, the retry table's own rule for edits). The one polite status region speaks at the start of a countdown (reason and wait) and when it ends ("You can try again now"), never in between.
+
+**Numbers chosen.**
+
+| What | Number | Where it comes from |
+|---|---|---|
+| Wait for a 429 | the body's `retry_after_seconds` | contract section 6 (the header carries the same number but is unreadable cross-origin, B116) |
+| Default when a 429 has none | 30 s (the mapper's existing default: body, header, 30) | existing rule; the per-code table is 30 s for `chat_rate_limit_exceeded`, `chat_daily_limit_reached`, `chat_busy`, `conversation_rate_limit_exceeded`, `rate_limited`; 10 s for `chat_stream_in_progress` |
+| Default for 503 `service_unavailable` | 60 s | ours: the contract gives no wait; the text says "in a few minutes" |
+| Default for 500 `internal_error` | 15 s | ours |
+| Display cap | 120 s | owner decision 1; above it "Try again in a few minutes", the button stays off until the real time has passed |
+| Tick | at most once a second | owner decision 1 |
+| First poll | 3 s after the connection died; 0 s for a 409 whose row is already stored | owner decision 5 / contract section 7 |
+| Poll schedule | 3, 5, 8, 13 s, then every 15 s | owner decision 5 (checks at 3, 8, 16, 29, 44, ... s) |
+| Poll cap | 150 s after the start, so at most 12 checks | ours: contract section 9 says the server reads a pending row older than 120 s as `interrupted`, so a check at 120 s or later already tells the truth; 150 s leaves room for slow-down steps |
+| Slow-down on a 429 of the messages route | next wait doubles per refusal in a row, at most 8 times and at most 60 s, never less than that response's own wait; one good reply sets it back | ours (B120, B149) |
+| One poll asks for | 10 rows | ours: the row waited for is the newest |
+
+**Labels** (both languages, where-used notes, Marathi on the owner's review table, B153): new `limit.retry` ("Try again in {n} seconds", the old text changed), `limit.retryMinutes`, `limit.ready`, `poll.working`. `sources.open` and `sources.close` are removed with their Marathi (B143). The error texts of `chat_rate_limit_exceeded`, `chat_busy` and `chat_daily_limit_reached` are rewritten without a number (the countdown line carries it) and for a Class 10 reader; the server's message text is never shown.
+
+**Housekeeping.** `sources/chipSizing.ts`: the chip has a minimum visible width of 32 px, a 6 px gap each side and a touch box that reaches 6 px beyond it left and right, 44 px tall, so two neighbouring boxes touch and never overlap (B146). Nothing else in `sources/` changed.
+
+**Tests changed on purpose** (they pinned the old behaviour): `chatTurnStore.test.ts` (Try again after a 429/503/500 now waits for the countdown; the 409 row moved to `limitsStore.test.ts`; a stream that dies after `meta` ends as interrupted only when the poll gives up), `chat_turn_page.test.tsx` (429, 409 without an id, dying stream) and `sources_answer.test.tsx` (the chip no longer has `after:w-11`).
+
+**Lab.** `/dev/chat-lab` has a "Limits" section (`lab/LimitsLab.tsx`, carries a marker the production-build test looks for): fake countdowns of 5, 90 and 300 s on the real clock, a "Sleep 30 s" button that moves a fake clock without running a timer, and a poller you step by hand with a reply you pick.
+
+**Tests, shown failing first.** Before any implementation: node run 7 failed of 47 (four files could not load their module, `ERR_MODULE_NOT_FOUND`, plus the label, chip and guard assertions); Vitest 23 failed of 25 (`limits_page`, `chip_spacing`). New files: `countdown.test.ts`, `pendingPoller.test.ts`, `limitsStore.test.ts`, `chipSizing.test.ts` (registered in `package.json`), `limits_page.test.tsx`, `chip_spacing.test.tsx`, `limits_lab.test.tsx`, helper `timeRig.ts`; additions to `source_guard.test.ts` and `i18n_labels.test.ts`.
+
+**Break and restore** (SHA-256 of the touched file before and after every run: identical in all 31 runs). 30 breaks: **29 caught by named tests, 1 survived and is an equivalent mutant** (no. 29: starting the countdown also for Stop; Stop's retry decision is never "after a wait", so the check it removes is redundant). Caught: auto-retry at the end, counting ticks, announcing every second, showing the server message, ignoring the 120 s cap, two polls at once, no cap, no slow-down on a messages 429, polling after unmount and after logout, a stale answer on a later question, 409 as an error, wrong number after a clock jump (two ways), overlapping chips (two ways), Send and Try again allowed during the wait, button not disabled, countdown in a live region, edited question keeping Try again, no poll on visible, default of zero, lost citations, any row accepted, polling status not announced, reset keeping the countdown, a log call, and a 409 that waits 3 s for an already stored row.
+
+**Checks** (from `frontend/`): `npm run lint` 0 errors (3 old warnings), style check clean; `npm test` 975 pass, 0 fail; `npm run test:components` 42 files pass, 812 tests pass, 1 skipped on purpose; `npm run typecheck` clean; `npm run build` OK.
+
+**Limits.** No phone, browser or backend run: the phone and Network-tab checks are in `docs/dev-e2e-chat.md` section 13. Open questions are B148 (a daily limit can last hours but the text says "a few minutes"), B149 (poll numbers are guesses), B150 (`retryDecision.ts` still says 30 s for 503/500).
+
+
 ---
 
 ## 13. Risks and failure modes

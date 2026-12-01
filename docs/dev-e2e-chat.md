@@ -384,6 +384,8 @@ The page is `/chat`. A student lands on it after login and when opening `/`. In 
 
 Since 6b-7 the page sends questions for real: it creates the conversation, reads the answer stream, shows tokens as they arrive (at most one redraw per animation frame), and ends with the right notice. **Nobody has run this against the real backend yet** (6b-7 was built and tested on synthetic streams only; real transcripts become fixtures in 6b-3c). These are the checks for you to run, after sections 1 to 6 (database backed up, migrations applied, `backend\.env` set by you, API and worker running, the sample document published) and with the frontend started by `npm run dev` (open `http://acme.localhost:5173/`, sign in as the demo student, pick the class and subject of the sample document).
 
+**Changed by 6b-9 (section 13):** a stream that dies after the first event is now looked for in the stored messages ("Still working on your answer", then the stored answer, or the "stopped part-way" line after about 2.5 minutes); and "Try again" after a 429 is off until a countdown ends. Check 7 (offline mid-stream) and check 9 (second tab) below are therefore re-done in section 13; read them there.
+
 Keep the browser developer tools open on the Network tab (filter "chat") for checks 7 to 10. A "turn" below means one question and its answer.
 
 1. **Schedule question (no model).** Ask "When is my next lecture?". The answer appears at once (a single piece, no provider call). Under it the line "This answer comes from your timetable." and no button. The hidden status text for a screen reader (select the element with role `status` in the Elements tab) reads "The answer is ready. This answer comes from your timetable."
@@ -401,3 +403,38 @@ Keep the browser developer tools open on the Network tab (filter "chat") for che
 13. **What to send back.** For each check: pass or fail, the browser, and for a fail a screenshot and what the Network tab showed (status codes, and whether the `client_request_id` was the same or different; never paste a token).
 
 What only a real run can show: that the bytes reach the browser as separate events through the Vite proxy (6b-11 adds the proxy check), how long the first token takes, and how the answer looks on a phone while it streams.
+
+## 13. Limits, countdown and polling on a phone and in the browser (step 6b-9)
+
+6b-9 adds a countdown before "Try again" (the 429 variants, 503 `service_unavailable`, 500 `internal_error`), our own capacity texts, and a look for the stored answer when the connection dies after the server took the question (and for a 409). **Nobody has run this on a phone or against the real backend**: it was built and tested on synthetic streams, a fake clock and a fake messages route. These are the checks for you to run.
+
+### 13a. The lab ("Limits", no backend, a phone is fine)
+
+Open `/dev/chat-lab` as in section 10, scroll to the last section "Limits (countdown and polling)".
+
+1. **5 s countdown.** Tap Start in "Fake countdown of 5 s". The line reads "Try again in 5 seconds" and counts down once a second to "You can try again now". The "Try again" button under it is grey until the end and then turns on.
+2. **90 s countdown and the sleeping phone.** Tap Start in the 90 s box. Tap "Sleep 30 s" once: the number jumps by 30 at once (60 or 59). This is the check for a locked phone: now also start it, **lock the phone for 20 seconds, unlock**, and the number must be about 20 lower than before, right away, not a second later.
+3. **300 s countdown.** The line says "Try again in a few minutes" (no number) and does not change for the first minute. Tap "Sleep 30 s" about 6 times (180 s): the text becomes "Try again in 119 seconds" (or near) and counts down.
+4. **The poller.** Tap Start in the poller box (it says "Still working on your answer"). Pick the reply "pending" and tap Step four times: the log shows checks at 3, 8, 16, 29 s. Step again: 44 s, 59 s (every 15 s). Tap Step until it stops: after about 150 s it says "The answer stopped part-way. You can ask again." Pick "throttled" and Step: the next check is later than before. Pick "found" and Step: it says "The stored answer arrived".
+5. **Marathi.** Switch the language: the countdown and the poller text show in Marathi (the Marathi is not reviewed yet).
+
+### 13b. A 429 on the real page
+
+Student chat page as in section 12. Ask about 7 short questions in a row (the limit is 6 per minute by default; the server's number is the truth).
+
+6. The 7th question: our text "You are asking questions too quickly. Please slow down a little.", under it "Try again in N seconds" counting down, and a **grey** "Try again" button. The question box stays usable, but Send is grey while it counts. Type a few words in the box during the count.
+7. When it reaches zero the line says "You can try again now" and a screen reader says it once (select the element with role `status` in the Elements tab: it must not change every second; it changes once at the start and once at the end). Because you typed something, "Try again" is gone and Send is on: sending uses a **new** `client_request_id` (Network tab). Repeat the 7-question burst and type nothing this time: "Try again" turns on and sends the **same** `client_request_id` as the refused try.
+8. Nothing is sent by itself: wait a minute after the countdown ended, the Network tab shows no new `POST .../messages`.
+9. Leave the page to the other student page and come back during a countdown: it is gone (a new page). Sign out during a countdown and sign in as another user: no countdown.
+10. **Visible again.** Start a countdown, switch to another app (or tab) for 30 seconds, come back: the number is already right, with no jump back.
+11. **Second tab (replaces check 9 of section 12).** Ask a long question in tab A and straight away one in tab B: tab B shows "An answer is still being written. Please wait until it is finished." with a short countdown and a grey "Try again" that turns on; press it: same `client_request_id`.
+
+### 13c. Kill the connection mid-answer
+
+12. Ask a long question. While it is being written, switch the browser to Offline (Network tab) or turn Wi-Fi off, and switch it **on again within 10 seconds**. The page shows "Still working on your answer" (and no "Ask again"). The Network tab shows `GET .../messages?limit=10` after about 3 s, then 5 s later, 8 s later, then 13 s, then every 15 s (only one at a time). When the server has stored the answer, it appears (with its source chips if it has sources), "Still working" goes, and no second `POST` was sent. If the answer is still being written the server calls the row `pending`: you keep seeing "Still working".
+13. Do the same but stay offline: after about 2.5 minutes the line "The answer stopped part-way. You can ask again." and "Ask again" appear (a new id).
+14. While "Still working" shows, type a new question and send it: the old one closes with the "stopped part-way" line, the polling stops (no more `GET .../messages` for it), and the new answer arrives.
+15. Switch to another app while "Still working" shows and come back: one `GET .../messages` is made at once.
+16. **A 409.** Ask a question, and in the Network tab right-click the `POST .../messages` and "Replay XHR" is NOT enough (it is another id). To see a 409 for real: send, switch offline for one second right at the first byte, go online, press "Try again" (same id): the server answers 409 and the page shows the stored answer instead of the old "We already received this question".
+17. **What to send back.** For each check: pass or fail, the phone and browser, and for a fail a screenshot and the Network tab (status codes, the timing of the `GET`s, whether the `client_request_id` was the same or new; never paste a token). Note anything in the Marathi that reads wrongly.
+

@@ -4,6 +4,8 @@ import { createStreamClient, type StreamDeps } from "../stream/streamClient.ts";
 import { createChatTurnStore, type ChatTurnDeps, type ChatTurnStore } from "../controller/chatTurnStore.ts";
 import type { FrameScheduler } from "../controller/frameCoalescer.ts";
 import type { ChatScope } from "../controller/types.ts";
+import { createManualTime, type ManualTime } from "./timeRig.ts";
+import type { MessageListItem } from "../api/chatRestSchemas.ts";
 import { BASE_URL, CONVERSATION_ID, NEW_TOKEN_CANARY, TOKEN_CANARY, createScheduler, fakeFetch, settle, streamResponse, SSE_HEADERS, type FakeFetch, type ManualScheduler, type Responder } from "./streamHarness.ts";
 
 export const SCOPE: ChatScope = { classId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", subjectId: "11111111-1111-4111-8111-111111111111" };
@@ -48,6 +50,8 @@ export interface RigOptions {
   responders: Responder[];
   /** Replace the conversation create. Default: resolves with CONVERSATION_ID. */
   createConversation?: ChatTurnDeps["createConversation"];
+  /** Replace the messages reload (the poller). Default: rejects like an unreachable server, and counts the calls. */
+  listMessages?: ChatTurnDeps["listMessages"];
   refresh?: () => Promise<string>;
   token?: string | null;
 }
@@ -60,6 +64,10 @@ export interface TurnRig {
   frames: ManualFrames;
   refreshCalls: { count: number };
   created: { count: number };
+  /** The manual clock and timers of the countdown and the poller (6b-9). */
+  time: ManualTime;
+  /** Calls of the messages reload: the conversation id and the limit asked for. */
+  listCalls: Array<{ conversationId: string; limit: number | undefined }>;
   /** How many times the store told its listeners that something changed. */
   notifications: { count: number };
   /** The client_request_id of fetch call number `index`. */
@@ -95,6 +103,8 @@ export function makeTurnRig(options: RigOptions): TurnRig {
   };
   const client = createStreamClient(streamDeps);
   const frames = createManualFrames();
+  const time = createManualTime();
+  const listCalls: TurnRig["listCalls"] = [];
   const deps: ChatTurnDeps = {
     createConversation:
       options.createConversation ??
@@ -105,6 +115,13 @@ export function makeTurnRig(options: RigOptions): TurnRig {
     startTurn: client.startTurn,
     newId: nextId,
     frames,
+    listMessages: async (conversationId, params) => {
+      listCalls.push({ conversationId, limit: params?.limit });
+      if (options.listMessages) return options.listMessages(conversationId, params);
+      throw new Error("no messages route in this test");
+    },
+    clock: time,
+    timers: time,
   };
   const store = createChatTurnStore(deps);
   store.attach();
@@ -118,6 +135,8 @@ export function makeTurnRig(options: RigOptions): TurnRig {
     fetch,
     scheduler,
     frames,
+    time,
+    listCalls,
     refreshCalls,
     created,
     notifications,
@@ -131,6 +150,7 @@ export function streamOf(chunks: string[]): Responder {
   return (call) => streamResponse(chunks, SSE_HEADERS, call.signal);
 }
 
+export type { MessageListItem };
 export const isRunning = (rig: TurnRig): boolean => {
   const phase = rig.store.getSnapshot().state.phase;
   return phase === "connecting" || phase === "streaming";

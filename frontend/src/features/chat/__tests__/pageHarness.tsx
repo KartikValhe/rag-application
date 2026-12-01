@@ -88,6 +88,8 @@ export function createFakeController(initial: { state?: TurnState; turns?: ChatT
         // What the real controller derives from the state alone (the fakes hold no record of how a turn ended).
         presentation: presentTurn(snap.state, null),
         conversationStarted: snap.turns.length > 0 || snap.state.phase !== "idle",
+        wait: null,
+        polling: false,
         send(question: string) {
           fake.sent.push(question);
           if (initial.startsTurnOnSend) {

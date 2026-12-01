@@ -7,6 +7,7 @@ import { CITATIONS, errorStream, FALLBACK_SENTENCE, REFUSAL_TEXT, SERVER_MESSAGE
 import { installConsoleSpy } from "./chunking.ts";
 import { makeTurnRig, SCOPE, streamOf, until, untilIdle, type TurnRig } from "./turnRig.ts";
 import type { NoticeKind } from "../turn/presentTurn.ts";
+import { POLL_CAP_MS } from "../controller/pendingPoller.ts";
 
 const QUESTION = "What is a prop in React?";
 const ANSWERED = streamOf(STREAMS.answered);
@@ -154,7 +155,7 @@ const HTTP_CASES: HttpCase[] = [
   { name: "429 chat_busy", status: 429, code: "chat_busy", extra: { retry_after_seconds: 5 }, retry: true },
   { name: "503 service_unavailable", status: 503, code: "service_unavailable", retry: true },
   { name: "500 internal_error", status: 500, code: "internal_error", retry: true },
-  { name: "409 duplicate_request: nothing is sent, a plain notice", status: 409, code: "duplicate_request", extra: { message_id: "ad9f4ae1-5c3a-4dcf-b9dc-1f41bbd96800", outcome: "answered" }, retry: false, notice: "duplicate" },
+  // 409 duplicate_request is not here any more (6b-9): it reloads the stored answer, see limitsStore.test.ts.
   { name: "422 invalid_message: edit first, then a new question", status: 422, code: "invalid_message", retry: false },
   { name: "422 message_too_long: edit first", status: 422, code: "message_too_long", retry: false },
   { name: "413 file_too_large: edit first", status: 413, code: "file_too_large", retry: false },
@@ -168,11 +169,12 @@ for (const c of HTTP_CASES) {
     const rig = makeTurnRig({ responders: [() => jsonResponse(c.status, detail(c.code, SERVER_MESSAGE_SENTINEL, c.extra), c.headers), ANSWERED] });
     send(rig);
     await untilIdle(rig);
-    const duplicate = c.code === "duplicate_request";
-    check(rig, { phase: "error", notice: c.notice ?? null, problem: duplicate ? null : c.code, retry: c.retry, askAgain: false });
+    check(rig, { phase: "error", notice: c.notice ?? null, problem: c.code, retry: c.retry, askAgain: false });
     assert.equal(rig.store.getSnapshot().state.errorCode, c.code, "the code of the error is the state's error code (never the server text)");
     assert.doesNotMatch(JSON.stringify(rig.store.getSnapshot()), new RegExp(SERVER_MESSAGE_SENTINEL));
     if (c.retry) {
+      // 6b-9: Try again waits for the countdown. The longest wait in these cases is an hour.
+      await rig.time.advance(3_600_000);
       rig.store.retry(SCOPE);
       await untilIdle(rig);
       assert.equal(rig.fetch.calls.length, 2);
@@ -223,6 +225,8 @@ test("the stream ends mid-answer with neither done nor error: partial text, inte
   const rig = makeTurnRig({ responders: [streamOf([wire.meta(), wire.token("Props are"), wire.token(" inputs")]), ANSWERED] });
   send(rig);
   await untilIdle(rig);
+  assert.equal(rig.store.getSnapshot().polling, true, "6b-9: the stored answer is looked for first");
+  await rig.time.advance(POLL_CAP_MS + 1000);
   check(rig, { phase: "interrupted", text: "Props are inputs", notice: "interrupted", problem: null, retry: false, askAgain: true });
   rig.store.retry(SCOPE); // not offered
   await settle();
@@ -240,6 +244,7 @@ test("the connection breaks while reading: the same interrupted result", async (
   await until(() => hand.rig.store.getSnapshot().state.phase === "streaming");
   hand.body()!.fail();
   await untilIdle(hand.rig);
+  await hand.rig.time.advance(POLL_CAP_MS + 1000); // 6b-9: no stored answer was found, so the poll gives up
   check(hand.rig, { phase: "interrupted", text: "Props are", notice: "interrupted", problem: null, retry: false, askAgain: true });
 });
 
@@ -367,6 +372,10 @@ test("a failed conversation create is mapped; Retry creates again and sends; no 
   assert.doesNotMatch(JSON.stringify(snap), new RegExp(sentinel));
   assert.equal(rig.fetch.calls.length, 0);
   rig.store.retry(SCOPE);
+  await settle();
+  assert.equal(calls, 1, "6b-9: Try again waits for the 12 s countdown");
+  await rig.time.advance(12_000);
+  rig.store.retry(SCOPE);
   await untilIdle(rig);
   assert.equal(calls, 2);
   assert.equal(rig.store.getSnapshot().state.phase, "done");
@@ -421,6 +430,7 @@ test("stall watchdog: 30 s without any event or heartbeat ends the turn as inter
   assert.equal(hand.rig.store.getSnapshot().state.phase, "streaming");
   await hand.rig.scheduler.advance(1_500);
   await untilIdle(hand.rig);
+  await hand.rig.time.advance(POLL_CAP_MS + 1000); // 6b-9: no stored answer was found, so the poll gives up
   check(hand.rig, { phase: "interrupted", text: "Props", notice: "interrupted", problem: null, retry: false, askAgain: true });
   assert.equal(hand.signalOf()?.aborted, true);
 });
@@ -441,6 +451,7 @@ test("a heartbeat comment keeps the stall watchdog quiet, but the hard cap at 70
   assert.equal(hand.rig.store.getSnapshot().state.phase, "streaming", "69 s: still running");
   await hand.rig.scheduler.advance(2_000);
   await untilIdle(hand.rig);
+  await hand.rig.time.advance(POLL_CAP_MS + 1000); // 6b-9: no stored answer was found, so the poll gives up
   check(hand.rig, { phase: "interrupted", text: "Props", notice: "interrupted", problem: null, retry: false, askAgain: true });
 });
 

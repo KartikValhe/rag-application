@@ -83,3 +83,22 @@ test("the screens of 6b-6 to 6b-10 have their keys", () => {
   assert.equal(en["composer.counter"], "{n} / 500");
   assert.equal(mr["composer.counter"], "{n} / 500");
 });
+
+// Step 6b-9, housekeeping (B143): sources.open and sources.close were never used. They are gone, with their Marathi.
+test("sources.open and sources.close are gone from the key list, the where-used notes and both tables", () => {
+  for (const key of ["sources.open", "sources.close"]) {
+    assert.ok(!(LABEL_KEYS as string[]).includes(key), `${key} is still a key`);
+    assert.ok(!Object.prototype.hasOwnProperty.call(LABEL_WHERE, key), `${key} is still in the where-used list`);
+    assert.ok(!Object.prototype.hasOwnProperty.call(en, key), `${key} is still in en`);
+    assert.ok(!Object.prototype.hasOwnProperty.call(mr, key), `${key} is still in mr`);
+  }
+});
+
+test("the 6b-9 labels have where-used notes and both languages", () => {
+  for (const key of ["limit.retry", "limit.retryMinutes", "limit.ready", "poll.working"] as const) {
+    assert.ok(LABEL_WHERE[key].includes("6b-9"), `${key} note names its step`);
+    assert.ok(en[key].trim().length > 0 && mr[key].trim().length > 0, key);
+  }
+  assert.ok(en["limit.retry"].includes("{n}") && mr["limit.retry"].includes("{n}"));
+  assert.ok(!en["limit.retryMinutes"].includes("{n}") && !mr["limit.retryMinutes"].includes("{n}"));
+});

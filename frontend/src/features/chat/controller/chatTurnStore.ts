@@ -14,15 +14,33 @@
 //  - reset() (logout, a different user) and dispose() (leaving the page) abort the stream and drop every turn. Nothing is
 //    published afterwards, and a result that arrives late is ignored (the epoch).
 //
+// Step 6b-9 adds two things, both with an injected clock and injected timers:
+//  - A COUNTDOWN for every error that offers "Try again after a wait" (the 429 codes, 503 service_unavailable, 500 internal_error).
+//    Try again and Send are refused here while it runs (not only hidden by the page), and nothing is ever retried by itself.
+//  - POLLING for a stored answer when the connection died after the server accepted the question (the stream ended after `meta`),
+//    and for a 409 duplicate_request. It reloads the stored messages of the conversation with the existing messages call, one check
+//    at a time (controller/pendingPoller.ts), and shows the stored row through the normal answer path (controller/storedTurn.ts).
+//    A new question, reset(), dispose() or the cap end it.
+//
 // Privacy: the question and the answer live in this object's memory only. No log, no storage. An error that comes from the
 // network layer is mapped to a code of the error table before it is kept; the raw error is dropped.
+import type { MessageItem, MessageListItem } from "../api/chatRestSchemas.ts";
+import { normalizeOutcome } from "../api/chatSchemas.ts";
 import { mapChatErrorCode, mapChatHttpError, type ChatErrorInfo } from "../errors/chatErrors.ts";
+import { waitSecondsFor } from "../limits/waitPolicy.ts";
 import { initialTurnState, turnReducer } from "../turn/reducer.ts";
-import { endFromError, endFromResult, endStopped, presentTurn, type TurnEnd, type TurnPresentation } from "../turn/presentTurn.ts";
+import { NO_OFFERS, endFromError, endFromResult, endStopped, presentTurn, type TurnEnd, type TurnPresentation } from "../turn/presentTurn.ts";
 import type { TurnAction, TurnState } from "../turn/types.ts";
 import type { StartTurnParams, StreamCallbacks, StreamHandle, StreamResult } from "../stream/streamClient.ts";
 import { createFrameCoalescer, type FrameScheduler } from "./frameCoalescer.ts";
+import { createPoller, type PollCheck } from "./pendingPoller.ts";
+import { interruptedEnd, interruptedState, storedTurn } from "./storedTurn.ts";
+import type { Clock, Timers } from "./time.ts";
+import { createWaitCountdown, type WaitView } from "./waitCountdown.ts";
 import type { ChatScope, ChatTurnView } from "./types.ts";
+
+/** How many stored messages one check asks for. The answer being waited for is the newest row, so a short page holds it. */
+export const POLL_PAGE_LIMIT = 10;
 
 export interface ChatTurnDeps {
   /** POST /chat/conversations. Rejects with whatever the network layer throws: the store maps it and drops it. */
@@ -32,6 +50,12 @@ export interface ChatTurnDeps {
   /** A new id: for client_request_id and for the local key of a turn. */
   newId(): string;
   frames: FrameScheduler;
+  /** GET /chat/conversations/{id}/messages (contract 3.3): the stored rows. Rejects like the network layer; the store maps and drops it. */
+  listMessages(conversationId: string, params: { limit?: number }): Promise<MessageListItem>;
+  /** The clock of the countdown and the polling (wall-clock milliseconds). */
+  clock: Clock;
+  /** The timers of the countdown and the polling. */
+  timers: Timers;
 }
 
 export interface ChatTurnSnapshot {
@@ -39,6 +63,10 @@ export interface ChatTurnSnapshot {
   readonly state: TurnState;
   readonly presentation: TurnPresentation;
   readonly conversationStarted: boolean;
+  /** The countdown before Try again may be used, for the last turn. Null when there is none. */
+  readonly wait: WaitView | null;
+  /** The store is looking for the stored answer of the last turn ("Still working on your answer"). */
+  readonly polling: boolean;
 }
 
 export interface ChatTurnStore {
@@ -54,6 +82,8 @@ export interface ChatTurnStore {
   dispose(): void;
   /** Undo dispose (a development double mount). */
   attach(): void;
+  /** The tab is visible again: the countdown reads the clock at once and a pending poll runs now (still one at a time). */
+  resume(): void;
 }
 
 interface TurnRecord {
@@ -67,11 +97,15 @@ interface TurnRecord {
   stopped: boolean;
   /** Counts the runs of this record, so a result of an older run is ignored. */
   run: number;
+  /** The store is looking for this turn's stored answer: the turn shows "still working" and offers nothing. */
+  polling: boolean;
   view: ChatTurnView | null;
 }
 
 const NO_PRESENTATION = presentTurn(initialTurnState, null);
-const EMPTY_SNAPSHOT: ChatTurnSnapshot = { turns: [], state: initialTurnState, presentation: NO_PRESENTATION, conversationStarted: false };
+const EMPTY_SNAPSHOT: ChatTurnSnapshot = { turns: [], state: initialTurnState, presentation: NO_PRESENTATION, conversationStarted: false, wait: null, polling: false };
+/** While a stored answer is being looked for there is no notice, no error row and no button: the page says "still working". */
+const POLLING_PRESENTATION: TurnPresentation = { notice: null, problem: null, offers: NO_OFFERS };
 
 const isRunning = (state: TurnState): boolean => state.phase === "connecting" || state.phase === "streaming";
 
@@ -101,7 +135,7 @@ export function createChatTurnStore(deps: ChatTurnDeps): ChatTurnStore {
 
   function viewOf(rec: TurnRecord): ChatTurnView {
     if (rec.view === null) {
-      const p = presentTurn(rec.state, rec.end);
+      const p = rec.polling ? POLLING_PRESENTATION : presentTurn(rec.state, rec.end);
       rec.view = { id: rec.key, question: rec.question, turn: rec.state, notice: p.notice, problem: p.problem };
     }
     return rec.view;
@@ -113,8 +147,10 @@ export function createChatTurnStore(deps: ChatTurnDeps): ChatTurnStore {
     return {
       turns: records.map(viewOf),
       state: last.state,
-      presentation: presentTurn(last.state, last.end),
+      presentation: last.polling ? POLLING_PRESENTATION : presentTurn(last.state, last.end),
       conversationStarted: conversationId !== null,
+      wait: waitKey === last.key ? wait.view() : null,
+      polling: last.polling,
     };
   }
 
@@ -125,6 +161,110 @@ export function createChatTurnStore(deps: ChatTurnDeps): ChatTurnStore {
   }
 
   const coalescer = createFrameCoalescer(deps.frames, publish);
+
+  // The countdown belongs to the last turn (`waitKey`). The poller looks for one stored row at a time.
+  let waitKey: string | null = null;
+  const wait = createWaitCountdown({ clock: deps.clock, timers: deps.timers, onChange: publish });
+  const poller = createPoller<MessageItem>({ clock: deps.clock, timers: deps.timers });
+  let pollingRec: TurnRecord | null = null;
+
+  function stopWait(): void {
+    wait.cancel();
+    waitKey = null;
+  }
+
+  /** Start the countdown when the turn ended with "send the same id after a wait" (the retry table), and only then. */
+  function maybeStartWait(rec: TurnRecord): void {
+    stopWait();
+    const end = rec.end;
+    if (end === null || end.kind === "cancelled" || end.decision === null || end.decision.send !== "after_wait") return;
+    waitKey = rec.key;
+    wait.start(waitSecondsFor(end.error));
+  }
+
+  /** What one check found: a row that is not pending, still pending, a refusal of the route, a trouble that may pass, or the end. */
+  async function checkStored(convId: string, messageId: string): Promise<PollCheck<MessageItem>> {
+    try {
+      const list = await deps.listMessages(convId, { limit: POLL_PAGE_LIMIT });
+      const row = list.items.find((m) => m.id === messageId && m.role === "assistant");
+      if (row === undefined || normalizeOutcome(row.outcome ?? "") === "pending") return { kind: "pending" };
+      return { kind: "found", value: row };
+    } catch (err) {
+      // Mapped to a code at once; the raw error (it can carry the request) is dropped.
+      const info = mapChatHttpError(err);
+      switch (info.kind) {
+        case "rate_limit":
+        case "busy":
+          return { kind: "throttled", retryAfterSeconds: info.retryAfterSeconds };
+        case "not_found":
+        case "permission":
+        case "auth":
+        case "disabled":
+        case "validation":
+          return { kind: "stop" };
+        default:
+          return { kind: "failed" };
+      }
+    }
+  }
+
+  /** The answer did not come: the turn ends as interrupted, with Ask again (a new id). */
+  function giveUpPolling(rec: TurnRecord, quiet = false): void {
+    rec.polling = false;
+    rec.state = interruptedState(rec.state);
+    rec.end = interruptedEnd();
+    rec.view = null;
+    if (pollingRec === rec) pollingRec = null;
+    if (!quiet) coalescer.flushNow();
+  }
+
+  function applyStored(rec: TurnRecord, row: MessageItem): void {
+    const stored = storedTurn(row, rec.state);
+    if (stored === null) {
+      giveUpPolling(rec);
+      return;
+    }
+    rec.polling = false;
+    rec.state = stored.state;
+    rec.end = stored.end;
+    rec.view = null;
+    if (pollingRec === rec) pollingRec = null;
+    coalescer.flushNow();
+  }
+
+  /** Look for the stored row of `messageId`. `firstDelayMs` 0 means "now" (a 409 whose row is already stored). */
+  function startPolling(rec: TurnRecord, messageId: string, firstDelayMs?: number): void {
+    stopWait();
+    const convId = conversationId;
+    if (convId === null) {
+      giveUpPolling(rec);
+      return;
+    }
+    const myEpoch = epoch;
+    const live = (): boolean => !disposed && epoch === myEpoch && rec.polling && pollingRec === rec;
+    pollingRec = rec;
+    rec.polling = true;
+    rec.view = null;
+    poller.start({
+      firstDelayMs,
+      check: () => checkStored(convId, messageId),
+      onFound: (row) => {
+        if (live()) applyStored(rec, row);
+      },
+      onGiveUp: () => {
+        if (live()) giveUpPolling(rec);
+      },
+    });
+    coalescer.flushNow();
+  }
+
+  /** A new question (or reset) ends the look for an old answer. The old turn is closed as interrupted. */
+  function abandonPolling(): void {
+    poller.cancel();
+    const rec = pollingRec;
+    pollingRec = null;
+    if (rec !== null) giveUpPolling(rec, true);
+  }
 
   /** Run one action through the reducer. `quiet` skips the publishing: the caller publishes once, after all its changes. */
   function apply(rec: TurnRecord, action: TurnAction, quiet = false): void {
@@ -152,13 +292,14 @@ export function createChatTurnStore(deps: ChatTurnDeps): ChatTurnStore {
   }
 
   function newRecord(question: string): TurnRecord {
-    return { key: deps.newId(), question, clientRequestId: deps.newId(), state: initialTurnState, end: null, handle: null, stopped: false, run: 0, view: null };
+    return { key: deps.newId(), question, clientRequestId: deps.newId(), state: initialTurnState, end: null, handle: null, stopped: false, run: 0, polling: false, view: null };
   }
 
   /** An error before the stream: keep its code, offer what the retry table allows. */
   function failBeforeStream(rec: TurnRecord, info: ChatErrorInfo): void {
     rec.end = endFromError(info);
     apply(rec, { type: "failed", code: info.code }, true);
+    maybeStartWait(rec);
     coalescer.flushNow();
   }
 
@@ -185,6 +326,18 @@ export function createChatTurnStore(deps: ChatTurnDeps): ChatTurnStore {
         // finished and server_error: the done or error event already moved the state. cancelled: Stop did.
         break;
     }
+    // What may follow (step 6b-9). A stream that died after `meta` (the server has the question) and a 409 look for the stored
+    // answer; a wait offered by the retry table starts the countdown. Stop and everything else start neither.
+    if (result.kind === "interrupted" && rec.state.messageId !== null) {
+      startPolling(rec, rec.state.messageId);
+      return;
+    }
+    if (result.kind === "http_error" && result.error.code === "duplicate_request" && result.error.duplicate !== undefined) {
+      const dup = result.error.duplicate;
+      startPolling(rec, dup.messageId, dup.outcome === "pending" ? undefined : 0);
+      return;
+    }
+    maybeStartWait(rec);
     coalescer.flushNow();
   }
 
@@ -238,6 +391,7 @@ export function createChatTurnStore(deps: ChatTurnDeps): ChatTurnStore {
 
   function launch(rec: TurnRecord, scope: ChatScope | null): void {
     const myEpoch = epoch;
+    stopWait();
     run(rec, scope).catch(() => {
       // Nothing in run() is expected to throw. If it does, the message may hold anything: it is dropped.
       if (!disposed && epoch === myEpoch && !rec.stopped && isRunning(rec.state)) failBeforeStream(rec, mapChatErrorCode("unknown_error"));
@@ -258,6 +412,9 @@ export function createChatTurnStore(deps: ChatTurnDeps): ChatTurnStore {
       if (disposed) return;
       const current = last();
       if (current !== null && isRunning(current.state)) return;
+      // The countdown runs: Send is off until it ends, and the page does not offer it (the store does not rely on that).
+      if (wait.counting()) return;
+      abandonPolling();
       const rec = newRecord(question);
       records = [...records, rec];
       launch(rec, scope);
@@ -278,6 +435,8 @@ export function createChatTurnStore(deps: ChatTurnDeps): ChatTurnStore {
     retry(scope) {
       const rec = last();
       if (disposed || rec === null || isRunning(rec.state)) return;
+      // Not before the wait is over: the button is off, and a press that still arrives sends nothing.
+      if (wait.counting()) return;
       // Only what is offered may be done: the same id after Stop would be a 409, so it is never sent from here.
       if (!presentTurn(rec.state, rec.end).offers.retry) return;
       launch(rec, scope);
@@ -286,6 +445,7 @@ export function createChatTurnStore(deps: ChatTurnDeps): ChatTurnStore {
     askAgain(scope) {
       const rec = last();
       if (disposed || rec === null || isRunning(rec.state)) return;
+      if (wait.counting() || rec.polling) return;
       if (!presentTurn(rec.state, rec.end).offers.askAgain) return;
       const next = newRecord(rec.question);
       records = [...records, next];
@@ -294,6 +454,9 @@ export function createChatTurnStore(deps: ChatTurnDeps): ChatTurnStore {
 
     reset() {
       epoch += 1;
+      poller.cancel();
+      pollingRec = null;
+      stopWait();
       abortAll();
       coalescer.cancel();
       records = [];
@@ -303,6 +466,9 @@ export function createChatTurnStore(deps: ChatTurnDeps): ChatTurnStore {
 
     dispose() {
       epoch += 1;
+      poller.cancel();
+      pollingRec = null;
+      stopWait();
       abortAll();
       coalescer.cancel();
       records = [];
@@ -313,6 +479,12 @@ export function createChatTurnStore(deps: ChatTurnDeps): ChatTurnStore {
 
     attach() {
       disposed = false;
+    },
+
+    resume() {
+      if (disposed) return;
+      wait.refresh();
+      poller.nudge();
     },
   };
 }

@@ -38,8 +38,6 @@ export const mr: LabelTable = {
   "sources.page": "पान {n}",
   "sources.slide": "स्लाइड {n}",
   "sources.section": "विभाग",
-  "sources.open": "स्रोत पहा",
-  "sources.close": "स्रोत बंद करा",
   "sources.chip": "स्रोत {n}",
   "sources.pages": "पाने {n}",
   "sources.slides": "स्लाइड {n}",
@@ -52,7 +50,10 @@ export const mr: LabelTable = {
   "notice.unknown": "हे उत्तर कदाचित पूर्ण नसेल.",
   "notice.duplicate": "हा प्रश्न आम्हाला आधीच मिळाला आहे.",
 
-  "limit.retry": "कृपया {n} सेकंदांनी पुन्हा प्रयत्न करा.",
+  "limit.retry": "{n} सेकंदांनी पुन्हा प्रयत्न करा",
+  "limit.retryMinutes": "काही मिनिटांनी पुन्हा प्रयत्न करा",
+  "limit.ready": "आता तुम्ही पुन्हा प्रयत्न करू शकता",
+  "poll.working": "तुमच्या उत्तरावर अजून काम सुरू आहे",
   "stream.reconnecting": "पुन्हा जोडत आहे…",
   "stream.interrupted": "उत्तर मधेच थांबले. तुम्ही पुन्हा विचारू शकता.",
 

@@ -13,7 +13,7 @@ import { noticeLabelKey } from "../turn/presentTurn";
 import { useChatTurnController, type ChatScope, type ChatTurnController } from "../controller/ChatTurnController";
 import { Composer } from "./Composer";
 import { MessageList } from "./MessageList";
-import { TurnProblem } from "./OutcomeNotice";
+import { CountdownLine, PollingLine, TurnProblem, countdownLabel } from "./OutcomeNotice";
 import { ScopePicker, type ScopeChange } from "./ScopePicker";
 import { StateBlock } from "./StateBlock";
 import { readPreselectedClass } from "./chatPaths";
@@ -67,13 +67,27 @@ export const ChatPage: React.FC<ChatPageProps> = ({ useTurnController = useChatT
   const locked = controller.conversationStarted || running;
 
   const { notice, problem: turnInfo, offers } = controller.presentation;
+  // Step 6b-9: a wait before Try again, and a look for a stored answer.
+  const { wait, polling } = controller;
+  const counting = wait?.phase === "counting";
+  // The box holds text: an edited question is a different question. Once the wait is over, Send (a NEW id) takes the place of Try again.
+  const [hasDraft, setHasDraft] = useState(false);
+  const showRetry = offers.retry && !(wait?.phase === "ready" && hasDraft);
   const disabledInfo: ChatErrorInfo | null = scopeQuery.error?.code === "chat_disabled" ? scopeQuery.error : turnInfo?.code === "chat_disabled" ? turnInfo : null;
 
   const noticeText = notice ? t(noticeLabelKey(notice)) : null;
   const problemText = turnInfo ? turnErrorText(turnInfo.text, turn.language, turnInfo.retryAfterSeconds) : null;
+  // The status region speaks at the start of a countdown (the reason and the wait) and when it ends, never in between: it is made
+  // from the display at the START, which does not change while the countdown runs.
+  const waitStatus =
+    wait === null ? null : wait.phase === "counting" ? [problemText, countdownLabel(t, wait.startDisplay)].filter(Boolean).join(" ") : t("limit.ready");
   const statusText = running
     ? t("status.working")
-    : turn.phase === "done"
+    : polling
+      ? t("poll.working")
+      : waitStatus !== null
+        ? waitStatus
+        : turn.phase === "done"
       ? noticeText
         ? `${t("status.ready")} ${noticeText}`
         : t("status.ready")
@@ -135,13 +149,15 @@ export const ChatPage: React.FC<ChatPageProps> = ({ useTurnController = useChatT
           <ScopePicker classes={classes} classId={classId} subjectId={chosenSubject?.id ?? null} locked={locked} onChange={setPick} />
         </div>
         <MessageList turns={controller.turns} busy={running} />
-        {turnInfo || offers.retry || offers.askAgain ? (
+        {turnInfo || showRetry || offers.askAgain || wait !== null || polling ? (
           <div className="shrink-0 space-y-2 px-4 pb-2">
             {turnInfo ? <TurnProblem info={turnInfo} turnLanguage={turn.language} /> : null}
-            {offers.retry || offers.askAgain ? (
+            {wait !== null ? <CountdownLine wait={wait} /> : null}
+            {polling ? <PollingLine /> : null}
+            {showRetry || offers.askAgain ? (
               <div className="flex flex-wrap gap-3">
-                {offers.retry ? (
-                  <Button type="button" variant="outline" className="min-h-[44px]" onClick={act(controller.retry)}>
+                {showRetry ? (
+                  <Button type="button" variant="outline" className="min-h-[44px]" disabled={counting} onClick={act(controller.retry)}>
                     {t("error.retry")}
                   </Button>
                 ) : null}
@@ -157,7 +173,15 @@ export const ChatPage: React.FC<ChatPageProps> = ({ useTurnController = useChatT
         <div role="status" aria-live="polite" aria-label={t("aria.status")} className="sr-only">
           {statusText}
         </div>
-        <Composer ref={composerRef} busy={running} sendEnabled={scope !== null} onSend={controller.send} onStop={act(controller.stop)} touchInput={touchInput} />
+        <Composer
+          ref={composerRef}
+          busy={running}
+          sendEnabled={scope !== null && !counting}
+          onSend={controller.send}
+          onStop={act(controller.stop)}
+          onDraftChange={setHasDraft}
+          touchInput={touchInput}
+        />
       </>
     );
   }

@@ -6,6 +6,7 @@
 import type { ChatErrorInfo } from "../errors/chatErrors.ts";
 import type { NoticeKind, TurnPresentation } from "../turn/presentTurn.ts";
 import type { TurnState } from "../turn/types.ts";
+import type { WaitView } from "./waitCountdown.ts";
 
 /** The class and subject of a chat. Both are required in v1 and fixed after the first question. */
 export interface ChatScope {
@@ -35,6 +36,10 @@ export interface ChatTurnController {
   readonly presentation: TurnPresentation;
   /** A conversation exists on the server: the class and subject are fixed from now on. */
   readonly conversationStarted: boolean;
+  /** The countdown before Try again may be used (step 6b-9). Null when the last turn has none. */
+  readonly wait: WaitView | null;
+  /** The answer may be stored already and the store is looking for it ("Still working on your answer", step 6b-9). */
+  readonly polling: boolean;
   /** Send a question that already passed prepareQuestion. Does nothing while a turn is running. */
   send(question: string): void;
   /** Stop the running turn. */
