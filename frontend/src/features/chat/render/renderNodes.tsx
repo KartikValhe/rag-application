@@ -7,7 +7,7 @@ import { CLS } from "./answerStyles.ts";
 // Rules this file keeps:
 //  - Every string of the tree is a React text child. Nothing here builds HTML, reads an address or computes an attribute from text.
 //  - The attributes are: class (fixed strings from answerStyles.ts), lang (on the root, in AnswerView), start (a number, ordered
-//    lists), tabIndex 0 and aria-label (code blocks, a label from the label table), and data-math (a fixed word, maths wrappers).
+//    lists), tabIndex 0, role="group" (a constant) and aria-label (code blocks, a label from the label table), and data-math (a fixed word, maths wrappers).
 //  - Both switches end in unreachable(node): a new node type in ast.ts does not compile until it is handled here. At run time an
 //    unknown type (it cannot come from the parser) renders nothing and never throws.
 
@@ -171,7 +171,7 @@ export function renderBlock(node: BlockNode, ctx: RenderContext, key: number): R
     case "codeBlock":
       // An open block (the closing fence has not arrived) is drawn the same way as a closed one.
       return (
-        <pre key={key} tabIndex={0} aria-label={ctx.codeLabel} className={CLS.pre}>
+        <pre key={key} role="group" tabIndex={0} aria-label={ctx.codeLabel} className={CLS.pre}>
           <code className={CLS.preCode}>{str(node.text)}</code>
         </pre>
       );

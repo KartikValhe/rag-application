@@ -21,6 +21,8 @@ export interface MountOptions {
   api?: FakeRestApi;
   client?: QueryClient;
   classes?: unknown;
+  roles?: string[];
+  preview?: boolean;
 }
 
 export interface Mounted extends ReturnType<typeof renderChatPage> {
@@ -46,6 +48,6 @@ export function mountChat(options: MountOptions = {}): Mounted {
     },
   });
   const useController = createUseChatTurnController(rig.deps);
-  const utils = renderChatPage({ useController, api, route: options.route, userId: options.userId, client: options.client, classes: options.classes });
+  const utils = renderChatPage({ useController, api, route: options.route, userId: options.userId, client: options.client, classes: options.classes, roles: options.roles, preview: options.preview });
   return { ...utils, rig, api };
 }

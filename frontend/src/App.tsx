@@ -322,8 +322,7 @@ export const App: React.FC = () => {
                     }
                   />
 
-                  {/* Student chat page (6b-6): students only; teacher and admin preview comes in a later step.
-                      /chat is a new chat, /chat/:conversationId opens a stored one (6b-10). */}
+                  {/* Student chat page (6b-6): students only. /chat is a new chat, /chat/:conversationId opens a stored one (6b-10). */}
                   <Route
                     path="/chat"
                     element={
@@ -338,6 +337,24 @@ export const App: React.FC = () => {
                       <StudentRoute studentOnly>
                         <ChatRoute />
                       </StudentRoute>
+                    }
+                  />
+
+                  {/* Teacher and admin preview of the same chat page (6b-12a): its own address, marked as a preview. */}
+                  <Route
+                    path="/preview/chat"
+                    element={
+                      <TeacherRoute>
+                        <ChatRoute preview />
+                      </TeacherRoute>
+                    }
+                  />
+                  <Route
+                    path="/preview/chat/:conversationId"
+                    element={
+                      <TeacherRoute>
+                        <ChatRoute preview />
+                      </TeacherRoute>
                     }
                   />
 

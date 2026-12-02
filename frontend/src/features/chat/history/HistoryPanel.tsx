@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/Button";
 import { Skeleton } from "@/components/ui/Skeleton";
 import type { ChatRestApi } from "../api/chatApi";
 import { useChatLabels } from "../i18n/useChatLabels";
+import { CHAT_PATH } from "../page/chatPaths";
 import { ConversationRow } from "./ConversationRow";
 import { HISTORY_MAX_ROWS } from "./historyData";
 import { useConversationList } from "./useHistory";
@@ -17,6 +18,8 @@ export interface HistoryPanelProps {
   onClose: () => void;
   onNewChat: (event: React.MouseEvent) => void;
   onDelete: (conversationId: string) => void;
+  /** The address of the chat page: /chat, or /preview/chat in the preview (6b-12a). */
+  basePath?: string;
 }
 
 const LINK_CLASS = "btn btn-outline min-h-[44px] inline-flex items-center justify-center";
@@ -25,7 +28,7 @@ const LINK_CLASS = "btn btn-outline min-h-[44px] inline-flex items-center justif
 // width and the chat area is hidden, with a visible Back control (so there is no overlay that fights the keyboard). It asks the
 // server only when it is shown. Newest first, one page at a time up to a fixed cap; loading, empty and error states; every error text
 // comes from the error table. Rows: ConversationRow.
-export const HistoryPanel: React.FC<HistoryPanelProps> = ({ api, userId, busyConversationId, onClose, onNewChat, onDelete }) => {
+export const HistoryPanel: React.FC<HistoryPanelProps> = ({ api, userId, busyConversationId, onClose, onNewChat, onDelete, basePath = CHAT_PATH }) => {
   const { t, errorText } = useChatLabels();
   const list = useConversationList(api, userId, true);
   const headingId = useId();
@@ -64,7 +67,7 @@ export const HistoryPanel: React.FC<HistoryPanelProps> = ({ api, userId, busyCon
       <>
         <ul aria-label={t("aria.history.list")} className="min-h-0">
           {list.rows.map((row) => (
-            <ConversationRow key={row.id} conversation={row} canDelete={row.id !== busyConversationId} onDelete={onDelete} />
+            <ConversationRow key={row.id} conversation={row} canDelete={row.id !== busyConversationId} onDelete={onDelete} basePath={basePath} />
           ))}
         </ul>
         {failure}
@@ -87,7 +90,7 @@ export const HistoryPanel: React.FC<HistoryPanelProps> = ({ api, userId, busyCon
           {t("history.title")}
         </h2>
         <div className="flex flex-wrap gap-2">
-          <Link to="/chat" className={LINK_CLASS} onClick={onNewChat}>
+          <Link to={basePath} className={LINK_CLASS} onClick={onNewChat}>
             {t("chat.new")}
           </Link>
           <Button type="button" variant="outline" className="min-h-[44px] md:hidden" onClick={onClose}>

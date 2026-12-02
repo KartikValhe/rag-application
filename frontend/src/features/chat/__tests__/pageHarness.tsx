@@ -141,6 +141,8 @@ export interface RenderOptions {
   client?: QueryClient;
   /** The REST calls of history, the stored chat, delete and feedback (6b-10). Default: a fake that knows no conversation. */
   api?: ChatRestApi;
+  /** Step 6b-12a: the teacher and admin preview. Default: true when the route starts with /preview/chat. The route defaults to /preview/chat then. */
+  preview?: boolean;
 }
 
 export function renderChatPage(options: RenderOptions = {}) {
@@ -155,15 +157,21 @@ export function renderChatPage(options: RenderOptions = {}) {
     vi.spyOn(academicApi, "getMyClasses").mockResolvedValue((options.classes ?? CLASSES) as never);
   }
   const client = options.client ?? newClient();
+  const preview = options.preview ?? (options.route?.startsWith("/preview/") ?? false);
+  const route = options.route ?? (preview ? "/preview/chat" : "/chat");
   const restApi = options.api ?? makeFakeRestApi();
   const fake = options.fake === null ? null : (options.fake ?? createFakeController());
   const utils = render(
     <QueryClientProvider client={client}>
-      <MemoryRouter initialEntries={[options.route ?? "/chat"]} future={ROUTER_FUTURE}>
+      <MemoryRouter initialEntries={[route]} future={ROUTER_FUTURE}>
         <Probe />
         <Routes>
           <Route path="/chat" element={<ChatRoute useTurnController={options.useController ?? fake?.useController} touchInput={options.touchInput ?? false} api={restApi} />} />
           <Route path="/chat/:conversationId" element={<ChatRoute useTurnController={options.useController ?? fake?.useController} touchInput={options.touchInput ?? false} api={restApi} />} />
+          <Route path="/preview/chat" element={<ChatRoute preview useTurnController={options.useController ?? fake?.useController} touchInput={options.touchInput ?? false} api={restApi} />} />
+          <Route path="/preview/chat/:conversationId" element={<ChatRoute preview useTurnController={options.useController ?? fake?.useController} touchInput={options.touchInput ?? false} api={restApi} />} />
+          <Route path="/teacher/dashboard" element={<div>TEACHER HOME</div>} />
+          <Route path="/admin" element={<div>ADMIN HOME</div>} />
           <Route path="/student/dashboard" element={<div>DASHBOARD PAGE</div>} />
           <Route path="*" element={<div>OTHER PAGE</div>} />
         </Routes>

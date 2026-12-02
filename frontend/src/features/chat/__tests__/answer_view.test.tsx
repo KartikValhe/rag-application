@@ -22,7 +22,7 @@ const COMBINING_ACUTE = ch(0x0301);
 const BIDI_CODES = [0x202a, 0x202b, 0x202c, 0x202d, 0x202e, 0x2066, 0x2067, 0x2068, 0x2069];
 
 const ALLOWED_TAGS = new Set(["p", "h3", "h4", "h5", "strong", "em", "code", "pre", "ul", "ol", "li", "blockquote", "br", "hr", "span", "div"]);
-const ALLOWED_ATTRS = new Set(["lang", "start", "tabindex", "aria-label", "data-math", "class"]);
+const ALLOWED_ATTRS = new Set(["lang", "start", "tabindex", "aria-label", "role", "data-math", "class"]);
 // Step 6b-5c: MathML is allowed only inside the maths wrapper, under one math element. These are literal copies of the reviewed lists in
 // math/allowlist.ts: widening the code needs a deliberate edit here too.
 const MATHML_NS = "http://www.w3.org/1998/Math/MathML";
@@ -121,6 +121,9 @@ function audit(root: Element): string[] {
       if (name === "start" && !(tag === "ol" && /^\d{1,4}$/.test(value))) problems.push("start-value");
       if (name === "tabindex" && !(tag === "pre" && value === "0")) problems.push("tabindex-value");
       if (name === "aria-label" && !(tag === "pre" && CODE_LABELS.has(value))) problems.push("aria-label-value");
+      // Step 6b-12a (B131): the one role is the constant "group" on a code block, which gives its aria-label a valid home.
+      if (name === "role" && !(tag === "pre" && value === "group")) problems.push("role-value");
+      if (name === "aria-label" && !(tag === "pre" && el.getAttribute("role") === "group")) problems.push("aria-label-without-group-role");
       if (name === "data-math" && !(tag === "span" && (value === "fallback" || value === "plugin"))) problems.push("data-math-value");
       if (name === "class") {
         for (const token of value.split(/\s+/).filter(Boolean)) if (!ANSWER_CLASS_TOKENS.has(token)) problems.push(`class-token:${token}`);
@@ -527,6 +530,40 @@ describe("h) semantics", () => {
     }
   });
 
+  it("B131: a code block is a named group: role=group (the constant) next to its label and focus, and no other element has a role", () => {
+    const { root } = mount({ text: "```\na\n```\n\ntext [S1]\n\n~~~\nb\n~~~\n\n- item\n\n> quote\n\n$x^2$" });
+    const pres = Array.from(root.querySelectorAll("pre"));
+    expect(pres.length).toBe(2);
+    for (const pre of pres) {
+      expect(pre.getAttribute("role")).toBe("group");
+      expect(pre.getAttribute("aria-label")).toBe(en["aria.code"]);
+      expect(pre.getAttribute("tabindex")).toBe("0");
+    }
+    for (const el of Array.from(root.querySelectorAll("[role]"))) expect(el.tagName.toLowerCase()).toBe("pre");
+    expect(root.querySelectorAll("[role=region], [role=landmark], [role=figure], [role=code]").length).toBe(0);
+  });
+
+  it("B131: the role is the same constant in Marathi, and a hostile text cannot change it", () => {
+    vi.stubEnv("VITE_CHAT_MARATHI_UI", "true");
+    const a = mount({ text: '```\nrole="button" onclick=x\n```', language: "mr" });
+    expect(a.root.querySelector("pre")?.getAttribute("role")).toBe("group");
+    expect(a.root.querySelectorAll("[role]").length).toBe(1);
+    a.unmount();
+  });
+
+  it("B131: the allowlist check rejects a role that is not the constant on a code block, and a role anywhere else", () => {
+    const run = (html: string) => {
+      const host = document.createElement("div");
+      host.innerHTML = html;
+      return audit(host);
+    };
+    expect(run('<pre tabindex="0" aria-label="x" role="button"><code>c</code></pre>')).toContain("role-value");
+    expect(run('<p role="group">t</p>')).toContain("role-value");
+    expect(run('<pre role="group" tabindex="0"><code>c</code></pre>')).not.toContain("role-value");
+    // a label without the group role is refused too
+    expect(run(`<pre tabindex="0" aria-label="${en["aria.code"]}"><code>c</code></pre>`)).toContain("aria-label-without-group-role");
+  });
+
   it("the code block label follows the language of the turn (Marathi when the flag is on, English otherwise)", () => {
     vi.stubEnv("VITE_CHAT_MARATHI_UI", "true");
     const a = mount({ text: "```\na\n```", language: "mr" });
@@ -543,10 +580,13 @@ describe("h) semantics", () => {
     expect(classes).toEqual(expect.arrayContaining(["min-w-0", "max-w-full", "[overflow-wrap:anywhere]"]));
   });
 
-  it("no element carries a role, id, style or any aria attribute other than the code label", () => {
+  it("no element carries an id, style or any aria attribute other than the code label, and the only role is the constant group on a code block", () => {
     const { root } = mount({ text: "# h\n\n- a\n\n```\nc\n```\n\n[S1] \\( x \\)" });
     for (const el of allElements(root)) {
-      expect(el.hasAttribute("role")).toBe(false);
+      if (el.hasAttribute("role")) {
+        expect(el.tagName).toBe("PRE");
+        expect(el.getAttribute("role")).toBe("group");
+      }
       expect(el.hasAttribute("id")).toBe(false);
       expect(el.hasAttribute("style")).toBe(false);
       for (const a of Array.from(el.attributes)) if (a.name.startsWith("aria-")) expect(a.name).toBe("aria-label");

@@ -7,7 +7,7 @@ import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { cn } from "@/utils/cn";
 import { useAuth } from "@/features/auth/AuthContext";
-import { STUDENT_HOME_PATH } from "@/features/auth/landing";
+import { STUDENT_HOME_PATH, landingPath } from "@/features/auth/landing";
 import type { ChatRestApi } from "../api/chatApi";
 import { productionChatApi } from "../api/chatApiBinding";
 import { LanguageSwitch } from "../components/LanguageSwitch";
@@ -25,7 +25,7 @@ import { CountdownLine, PollingLine, TurnProblem, countdownLabel } from "./Outco
 import { ScopePicker, type ScopeChange } from "./ScopePicker";
 import { ScopeReadOnly } from "./ScopeReadOnly";
 import { StateBlock } from "./StateBlock";
-import { readPreselectedClass } from "./chatPaths";
+import { chatBasePath, readPreselectedClass } from "./chatPaths";
 import { useScopeClasses } from "./useScopeClasses";
 
 export interface ChatPageProps {
@@ -37,6 +37,11 @@ export interface ChatPageProps {
   conversationId?: string;
   /** The REST calls of the history, the stored chat, delete and feedback (the seam). Default: the real ones. Tests pass a fake. */
   api?: ChatRestApi;
+  /**
+   * Step 6b-12a: the page is the teacher or admin preview. It is the same page: only the address, the title, the visible Preview
+   * badge and the link back to the user's own start page differ. Default: false (the student chat).
+   */
+  preview?: boolean;
 }
 
 const LINK_CLASS = "btn btn-outline min-h-[44px] inline-flex items-center justify-center";
@@ -69,7 +74,7 @@ const LINK_CLASS = "btn btn-outline min-h-[44px] inline-flex items-center justif
 //    new chat is a fresh page and the old stream is aborted when it is left.
 //  - "Delete chat" asks first, calls the server, and only after the server says yes removes the row, the cached data of that chat
 //    and, when it is the open chat, goes to /chat. It is not offered while that chat has a turn running.
-export const ChatPage: React.FC<ChatPageProps> = ({ useTurnController = useChatTurnController, touchInput, conversationId, api = productionChatApi }) => {
+export const ChatPage: React.FC<ChatPageProps> = ({ useTurnController = useChatTurnController, touchInput, conversationId, api = productionChatApi, preview = false }) => {
   const { t, errorText, turnErrorText } = useChatLabels();
   const { user } = useAuth();
   const userId = user?.id ?? null;
@@ -77,6 +82,7 @@ export const ChatPage: React.FC<ChatPageProps> = ({ useTurnController = useChatT
   const scopeQuery = useScopeClasses(userId);
   const composerRef = useRef<HTMLTextAreaElement | null>(null);
 
+  const basePath = chatBasePath(preview);
   const opened = conversationId !== undefined;
   const validOpenId = conversationId !== undefined && isConversationId(conversationId);
 
@@ -109,6 +115,9 @@ export const ChatPage: React.FC<ChatPageProps> = ({ useTurnController = useChatT
   const notFound = opened && (!validOpenId || missing || stored.phase === "not_found");
   const openError: ChatErrorInfo | null = opened && !notFound ? (detail.error ?? (stored.phase === "error" ? stored.error : null)) : null;
   const openLoading = opened && !notFound && openError === null && (detail.isLoading || stored.phase !== "ready" || detail.conversation === undefined);
+
+  // The title of the opened chat, shown in the page header (B159). Only a stored chat that loaded has one.
+  const openTitle: string | null = opened && !notFound && openError === null && detail.conversation?.title ? detail.conversation.title : null;
 
   const { notice, problem: turnInfo, offers } = controller.presentation;
   // Step 6b-9: a wait before Try again, and a look for a stored answer.
@@ -172,9 +181,10 @@ export const ChatPage: React.FC<ChatPageProps> = ({ useTurnController = useChatT
     closeLabel: t("history.close"),
   };
 
+  // A student goes back to the student workspace; a teacher or admin in the preview goes back to their own start page.
   const otherPageLink = (
-    <Link to={STUDENT_HOME_PATH} className={LINK_CLASS}>
-      {t("chat.otherPage")}
+    <Link to={preview ? landingPath(user) : STUDENT_HOME_PATH} className={LINK_CLASS}>
+      {t(preview ? "preview.otherPage" : "chat.otherPage")}
     </Link>
   );
 
@@ -237,7 +247,7 @@ export const ChatPage: React.FC<ChatPageProps> = ({ useTurnController = useChatT
           heading={t("chat.notFound.title")}
           text=""
           action={
-            <Link to="/chat" className={LINK_CLASS}>
+            <Link to={basePath} className={LINK_CLASS}>
               {t("chat.new")}
             </Link>
           }
@@ -298,7 +308,13 @@ export const ChatPage: React.FC<ChatPageProps> = ({ useTurnController = useChatT
       </div>
     );
   } else if (classes.length === 0) {
-    body = <StateBlock heading={t("chat.noClasses.title")} text={t("chat.noClasses.body")} action={otherPageLink} />;
+    body = (
+      <StateBlock
+        heading={t(preview ? "preview.noClasses.title" : "chat.noClasses.title")}
+        text={t(preview ? "preview.noClasses.body" : "chat.noClasses.body")}
+        action={otherPageLink}
+      />
+    );
   } else {
     body = (
       <>
@@ -321,7 +337,7 @@ export const ChatPage: React.FC<ChatPageProps> = ({ useTurnController = useChatT
     );
   }
 
-  if (leave) return <Navigate to="/chat" replace />;
+  if (leave) return <Navigate to={basePath} replace />;
 
   return (
     <AppShell fullHeight>
@@ -334,18 +350,36 @@ export const ChatPage: React.FC<ChatPageProps> = ({ useTurnController = useChatT
             onClose={() => setHistoryOpen(false)}
             onNewChat={onNewChat}
             onDelete={deleteFlow.ask}
+            basePath={basePath}
           />
         ) : null}
         <div data-testid="chat-area" className={cn("min-h-0 min-w-0 flex-1 flex-col", historyOpen ? "hidden md:flex" : "flex")}>
-          <div data-testid="chat-header" className="flex shrink-0 items-center justify-between gap-3 px-4 pb-2 pt-3">
-            <h1 className="min-w-0 text-lg font-semibold text-text [overflow-wrap:anywhere]">{t("chat.title")}</h1>
-            <LanguageSwitch />
+          <div data-testid="chat-header" className="shrink-0 px-4 pb-2 pt-3">
+            <div className="flex items-center justify-between gap-3">
+              <h1 className="min-w-0 text-lg font-semibold text-text [overflow-wrap:anywhere]">{t(preview ? "preview.title" : "chat.title")}</h1>
+              <LanguageSwitch />
+            </div>
+            {preview ? (
+              // A fixed notice: no button, no close control. It stays for as long as the page is a preview.
+              <div data-testid="preview-badge" className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-text-muted">
+                <span className="inline-flex min-h-[24px] items-center rounded-full bg-primary px-3 text-xs font-semibold uppercase text-primary-foreground">
+                  {t("preview.badge")}
+                </span>
+                <span className="min-w-0 [overflow-wrap:anywhere]">{t("preview.note")}</span>
+              </div>
+            ) : null}
+            {openTitle !== null ? (
+              // The stored title is untrusted text: one plain text node, clamped. Never an attribute, a tooltip, an address or the document title.
+              <p data-testid="chat-open-title" className="mt-2 line-clamp-2 text-sm font-medium text-text [overflow-wrap:anywhere]">
+                {openTitle}
+              </p>
+            ) : null}
           </div>
           <div className="flex shrink-0 flex-wrap gap-2 px-4 pb-2">
             <Button type="button" variant="outline" className="min-h-[44px]" aria-expanded={historyOpen} onClick={() => setHistoryOpen((value) => !value)}>
               {t("history.open")}
             </Button>
-            <Link to="/chat" className={LINK_CLASS} onClick={onNewChat}>
+            <Link to={basePath} className={LINK_CLASS} onClick={onNewChat}>
               {t("chat.new")}
             </Link>
             {deletable && currentId !== null ? (

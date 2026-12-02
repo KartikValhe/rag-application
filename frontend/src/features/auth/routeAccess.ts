@@ -73,7 +73,14 @@ export const ROUTE_ACCESS: ReadonlyArray<{ readonly path: string; readonly guard
   { path: "/student/schedule", guard: "student" },
   { path: "/chat", guard: "studentOnly" },
   { path: "/chat/:conversationId", guard: "studentOnly" },
+  // The teacher and admin preview of the chat (6b-12a): the same page under its own address. A student never opens it, and
+  // a teacher or admin never opens the student-only /chat above.
+  { path: "/preview/chat", guard: "teacher" },
+  { path: "/preview/chat/:conversationId", guard: "teacher" },
 ];
+
+/** The address of the preview chat page (teachers and tenant admins). */
+export const PREVIEW_CHAT_PATH = "/preview/chat";
 
 const PARAM_VALUE = /^[A-Za-z0-9_-]{1,128}$/;
 

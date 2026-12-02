@@ -5,9 +5,7 @@ import type { MathNode } from "./walk.ts";
 // already checked it). Every attribute is written out below by name, so nothing is spread and nothing can come from data that is
 // not on the lists: an attribute that is not given stays undefined and React leaves it out. The class is one we wrote (cm-*).
 // Text children are React text children.
-//
-// The displaystyle attribute is written over two lines on purpose: scripts/check-styles.js looks for the letters of a style prop followed
-// by an opening brace on one line and would take this MathML attribute for an inline style prop (see backlog).
+// The MathML attribute displaystyle is written like any other: scripts/check-styles.js ignores that exact name in this folder only.
 
 function attr(node: MathNode, name: string): string | undefined {
   for (const [key, value] of node.attrs) if (key === name) return value;
@@ -21,8 +19,7 @@ export function buildElement(node: MathNode, key: number): ReactElement {
       key={key}
       className={node.className === "" ? undefined : node.className}
       display={attr(node, "display")}
-      displaystyle=
-        {attr(node, "displaystyle")}
+      displaystyle={attr(node, "displaystyle")}
       scriptlevel={attr(node, "scriptlevel")}
       mathvariant={attr(node, "mathvariant")}
       form={attr(node, "form")}

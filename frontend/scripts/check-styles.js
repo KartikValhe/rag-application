@@ -7,6 +7,10 @@
  * 1. Guarantees ZERO inline styles (style={{ or style={).
  * 2. Guarantees ZERO direct DOM element.style mutations (e.g. style.overflow).
  * 3. Restricts hex colors exclusively to an exact allow-list of theme/branding utilities.
+ *
+ * One narrow exception (B126): the MathML attribute `displaystyle` ends in the letters "style", so `displaystyle={...}` looks like an
+ * inline style prop. That exact attribute name is ignored by rule 1, and only in files under features/chat/math/ (where the MathML
+ * elements are built). Every other style-like prop stays flagged there, and the name is not exempt in any other folder.
  */
 
 import fs from "fs";
@@ -29,6 +33,10 @@ export const EXACT_ALLOWED_HEX_FILES = new Set([
   "features/branding/__tests__/theme_engine.test.ts",
 ]);
 
+/** The only folder where the MathML attribute name displaystyle is not taken for a style prop. */
+export const MATHML_ATTR_DIR = "features/chat/math/";
+const MATHML_ATTR_NAME = /(?<![A-Za-z0-9_$.-])displaystyle(?=\s*=)/g;
+
 /**
  * Scans a single file's text for style violations.
  * @param {string} content - Source code content
@@ -40,6 +48,7 @@ export function scanSourceText(content, relPath) {
   const lines = content.split(/\r?\n/);
   const normalizedRelPath = relPath.replace(/\\/g, "/");
   const isAllowedForHex = EXACT_ALLOWED_HEX_FILES.has(normalizedRelPath);
+  const allowMathMlAttr = normalizedRelPath.startsWith(MATHML_ATTR_DIR);
 
   lines.forEach((line, index) => {
     const lineNum = index + 1;
@@ -50,8 +59,9 @@ export function scanSourceText(content, relPath) {
       return;
     }
 
-    // 1. Inline style attribute check
-    if (/style\s*=\s*\{\{/i.test(line) || /style\s*=\s*\{[a-zA-Z]/i.test(line)) {
+    // 1. Inline style attribute check (the exact MathML name displaystyle is blanked first, in the maths folder only)
+    const styleLine = allowMathMlAttr ? line.replace(MATHML_ATTR_NAME, "") : line;
+    if (/style\s*=\s*\{\{/i.test(styleLine) || /style\s*=\s*\{[a-zA-Z]/i.test(styleLine)) {
       violations.push({
         file: normalizedRelPath,
         line: lineNum,

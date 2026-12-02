@@ -5,7 +5,7 @@
 // everybody else to /student/dashboard. Only the student line changed: a student now lands on the chat page. Anybody who is not
 // admin, teacher or student (a user with no role) keeps the old fallback, because the chat page is for students only.
 
-import { canOpenPath, isAdminUser, isStudentRole, isTeacherRole } from "./routeAccess.ts";
+import { canOpenPath, isAdminUser, isStudentRole, isTeacherRole, PREVIEW_CHAT_PATH } from "./routeAccess.ts";
 
 export const STUDENT_CHAT_PATH = "/chat";
 /** The student's other main page. The chat page links to it, and it never redirects back to the chat page. */
@@ -73,15 +73,28 @@ export function safeDeepLink(from: unknown): string | null {
   return full;
 }
 
+/** Is this path the preview chat page or one stored chat of it? Whole segments only. */
+function isPreviewChatPath(pathname: string): boolean {
+  return pathname === PREVIEW_CHAT_PATH || (pathname.startsWith(`${PREVIEW_CHAT_PATH}/`) && pathname.slice(PREVIEW_CHAT_PATH.length + 1).split("/").length === 1);
+}
+
+function withoutQueryAndHash(link: string): string {
+  const cut = link.search(/[?#]/);
+  return cut === -1 ? link : link.slice(0, cut);
+}
+
 /**
  * The page after a successful sign-in. A student who was heading somewhere goes there, but only when a student may open that
  * page (fix 6b-6b); otherwise, and with no link, the chat page, silently. Everyone else goes to their landing page: teachers
- * and admins ignore a saved link, as they always did.
+ * and admins ignore a saved link, as they always did, with one exception (6b-12a): a link to the preview chat page is kept,
+ * when the role may open it.
  */
 export function postLoginPath(user: LandingUser | null | undefined, from: unknown): string {
-  if (!isStudentOnly(user)) return landingPath(user);
   const link = safeDeepLink(from);
+  if (!isStudentOnly(user)) {
+    if (link !== null && isPreviewChatPath(withoutQueryAndHash(link)) && canOpenPath(user, withoutQueryAndHash(link))) return link;
+    return landingPath(user);
+  }
   if (link === null) return STUDENT_CHAT_PATH;
-  const cut = link.search(/[?#]/);
-  return canOpenPath(user, cut === -1 ? link : link.slice(0, cut)) ? link : STUDENT_CHAT_PATH;
+  return canOpenPath(user, withoutQueryAndHash(link)) ? link : STUDENT_CHAT_PATH;
 }

@@ -75,7 +75,9 @@ export const RENDER_DIRS = ["render/", "lab/", SOURCES_DIR];
 const RENDER_RULES = MARKDOWN_RULES.filter((r) => r.name !== "react");
 const RENDER_ONLY_DIR = "render/";
 const RENDER_ONLY_RULES: Array<{ name: string; re: RegExp }> = [
-  { name: "banned_attribute", re: /\b(href|src|srcSet|style|role|id|dir|htmlFor|target|rel|download|action|formAction|dangerouslySetInnerHTML|on[A-Z][A-Za-z]*)\s*=\s*[{"'`]/ },
+  { name: "banned_attribute", re: /\b(href|src|srcSet|style|id|dir|htmlFor|target|rel|download|action|formAction|dangerouslySetInnerHTML|on[A-Z][A-Za-z]*)\s*=\s*[{"'`]/ },
+  // Step 6b-12a (B131): role is banned too, except the one constant role="group" (on the code block, so its label is valid).
+  { name: "banned_attribute", re: /\brole\s*=\s*(?!"group"(?![A-Za-z0-9_-]))[{"'`]/ },
   { name: "spread_props", re: /<[A-Za-z][A-Za-z0-9.]*\s[^<>]*\{\s*\.\.\./ },
 ];
 
@@ -400,10 +402,15 @@ test("render/ self-test: no attribute may carry an address, style, id, role, han
     "<p dir={d}>t</p>",
     "<p {...props}>t</p>",
     "<ol start={n} {...rest}>t</ol>",
+    "<p role={x}>t</p>",
+    "<pre role={ctx.role} tabIndex={0}>t</pre>",
+    '<pre role="groups">t</pre>',
+    '<pre role="group-x">t</pre>',
+    "<pre role='group'>t</pre>",
   ];
   for (const code of bad) assert.notDeepEqual(scanSource(code, "render/X.tsx"), [], code);
   for (const code of bad.slice(0, 5)) assert.deepEqual(scanSource(code, "lab/X.tsx").filter((r) => r === "banned_attribute" || r === "spread_props"), [], `lab may use ${code}`);
-  const ok = ["<p className={CLS.p} lang={lang}>t</p>", "<ol start={n} className={CLS.ol}>t</ol>", "<pre tabIndex={0} aria-label={label}>t</pre>", '<span data-math="fallback">t</span>'];
+  const ok = ["<p className={CLS.p} lang={lang}>t</p>", "<ol start={n} className={CLS.ol}>t</ol>", "<pre tabIndex={0} aria-label={label}>t</pre>", '<pre role="group" tabIndex={0} aria-label={label}>t</pre>', '<span data-math="fallback">t</span>'];
   for (const code of ok) assert.deepEqual(scanSource(code, "render/X.tsx"), [], code);
 });
 

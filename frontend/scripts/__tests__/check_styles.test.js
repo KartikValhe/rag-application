@@ -110,3 +110,46 @@ test("Style Guardrail: Allow-listed theme utilities are permitted to define hex 
   }
 });
 
+
+// ---- Step 6b-12a (B126): the MathML attribute displaystyle is not an inline style prop ----
+// The exemption is narrow: that exact attribute name, in files under features/chat/math/ only.
+
+test("Style Guardrail: displaystyle on one line passes inside the math folder", () => {
+  const code = `<Tag key={key} displaystyle={attr(node, "displaystyle")} scriptlevel={attr(node, "scriptlevel")} />`;
+  assert.deepStrictEqual(scanSourceText(code, "features/chat/math/buildElements.tsx"), []);
+});
+
+test("Style Guardrail: the same attribute name in another folder still fails", () => {
+  const code = `<Tag displaystyle={attr(node, "displaystyle")} />`;
+  for (const rel of ["features/chat/render/X.tsx", "features/chat/mathematics/X.tsx", "components/Y.tsx", "features/math/Z.tsx"]) {
+    assert.ok(scanSourceText(code, rel).some((v) => v.rule.includes("NO inline styles")), rel);
+  }
+});
+
+test("Style Guardrail: a real style prop in the math folder still fails, also next to displaystyle", () => {
+  const rel = "features/chat/math/buildElements.tsx";
+  for (const code of [
+    `<div style={{ color: "red" }} />`,
+    `<div style={x} />`,
+    `<Tag displaystyle={a} style={b} />`,
+    `<Tag displaystyle={a} style={{ top: 0 }} />`,
+    `<Tag mystyle={b} />`,
+  ]) {
+    assert.ok(scanSourceText(code, rel).some((v) => v.rule.includes("NO inline styles")), code);
+  }
+});
+
+test("Style Guardrail: the math folder still gets the other rules (hex colors, DOM style mutation)", () => {
+  const rel = "features/chat/math/buildElements.tsx";
+  assert.ok(scanSourceText(`const c = "#ff0000";`, rel).some((v) => v.rule.includes("hex")));
+  assert.ok(scanSourceText(`el.style.color = "x";`, rel).some((v) => v.rule.includes("DOM style")));
+});
+
+test("Style Guardrail: the maths code writes displaystyle on one line (the line-break workaround is gone) and passes the scan", async () => {
+  const fs = await import("node:fs");
+  const url = new URL("../../src/features/chat/math/buildElements.tsx", import.meta.url);
+  const text = fs.readFileSync(url, "utf-8");
+  assert.match(text, /displaystyle=\{attr\(node, "displaystyle"\)\}/);
+  assert.doesNotMatch(text, /displaystyle=\s*\r?\n/);
+  assert.deepStrictEqual(scanSourceText(text, "features/chat/math/buildElements.tsx"), []);
+});

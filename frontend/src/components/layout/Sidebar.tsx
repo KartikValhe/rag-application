@@ -146,6 +146,13 @@ export const Sidebar: React.FC<SidebarProps> = ({
           icon: BookOpen,
           permission: "document:view",
         },
+        // The preview of the chat (6b-12a): the same assistant, marked as a preview. Teachers and tenant admins only.
+        {
+          label: "Try the assistant",
+          href: "/preview/chat",
+          icon: MessageSquare,
+          permission: "chat:use",
+        },
       ],
     },
     {
@@ -167,6 +174,13 @@ export const Sidebar: React.FC<SidebarProps> = ({
           href: "/teacher/materials",
           icon: BookOpen,
           permission: "document:view",
+        },
+        // The preview of the chat (6b-12a): the same assistant, marked as a preview. Teachers and tenant admins only.
+        {
+          label: "Try the assistant",
+          href: "/preview/chat",
+          icon: MessageSquare,
+          permission: "chat:use",
         },
         {
           label: "My Schedule",

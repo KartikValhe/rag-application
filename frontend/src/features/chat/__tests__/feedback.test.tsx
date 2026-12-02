@@ -268,7 +268,8 @@ describe("in the chat page", () => {
   it("a rating goes to the contract route with the id of that answer", async () => {
     const api = makeFakeRestApi({ conversations: [conversation(CONV_1)] });
     mountChat({ route: `/chat/${CONV_1}`, api, messages: { [CONV_1]: messagePage([question(uid(1)), answer(uid(2))]) } });
-    await screen.findByText("what is a prop in react");
+    // The stored title (the first question) is now also in the page header (B159), so the text appears twice: header and message list.
+    await waitFor(() => expect(screen.getAllByText("what is a prop in react").length).toBe(2));
     await userEvent.click(screen.getByRole("button", { name: en["feedback.up"] }));
     await userEvent.click(screen.getByRole("button", { name: en["feedback.submit"] }));
     await waitFor(() => expect(api.calls.put).toEqual([{ id: uid(2), rating: "up", comment: null }]));
@@ -310,7 +311,8 @@ describe("in the chat page", () => {
   it("a second user sees no feedback state of the first", async () => {
     const api1 = makeFakeRestApi({ conversations: [conversation(CONV_1)] });
     const first = mountChat({ route: `/chat/${CONV_1}`, userId: "user-1", api: api1, messages: { [CONV_1]: messagePage([question(uid(1)), answer(uid(2))]) } });
-    await screen.findByText("what is a prop in react");
+    // The stored title (the first question) is now also in the page header (B159), so the text appears twice: header and message list.
+    await waitFor(() => expect(screen.getAllByText("what is a prop in react").length).toBe(2));
     await userEvent.click(screen.getByRole("button", { name: en["feedback.up"] }));
     await userEvent.click(screen.getByRole("button", { name: en["feedback.submit"] }));
     await screen.findByText(en["feedback.sent"]);
@@ -320,7 +322,8 @@ describe("in the chat page", () => {
     client.clear();
     const api2 = makeFakeRestApi({ conversations: [conversation(CONV_1)] });
     mountChat({ route: `/chat/${CONV_1}`, userId: "user-2", client, api: api2, messages: { [CONV_1]: messagePage([question(uid(1)), answer(uid(2))]) } });
-    await screen.findByText("what is a prop in react");
+    // The stored title (the first question) is now also in the page header (B159), so the text appears twice: header and message list.
+    await waitFor(() => expect(screen.getAllByText("what is a prop in react").length).toBe(2));
     expect(screen.getByRole("button", { name: en["feedback.up"] }).getAttribute("aria-pressed")).toBe("false");
     expect(screen.queryByText(en["feedback.sent"])).toBeNull();
   });
