@@ -80,11 +80,8 @@ describe("the top bar", () => {
     openStored();
     await screen.findByText("what is a prop");
     const bar = header();
-    // The language switch (on in a test build) is a pair of text buttons by design; the icon rule is for the other controls.
-    const controls = within(bar)
-      .getAllByRole("button")
-      .concat(within(bar).getAllByRole("link"))
-      .filter((el) => el.closest('[role="group"]') === null);
+    // 6b-14: the language switch is gone from the bar, so the icon rule covers every control in it (the group filter is no longer needed).
+    const controls = within(bar).getAllByRole("button").concat(within(bar).getAllByRole("link"));
     const names = controls.map((el) => el.getAttribute("aria-label"));
     expect(names).toEqual(expect.arrayContaining([en["history.open"], en["chat.new"], en["menu.more"]]));
     for (const el of controls) {
@@ -448,18 +445,23 @@ describe("the history column", () => {
   });
 });
 
-describe("the language switch", () => {
-  it("is compact and sits in the top bar, in the same cluster as the menu", async () => {
+// 6b-14 (deliberate change): the compact language switch of 6b-13 is gone from the top bar; the choice lives on the Settings page.
+// This test used to pin the switch's size and place. It now pins its absence, and that the New chat link and the menu are still there.
+describe("the top bar has no language control", () => {
+  it("has the History button, the New chat link and the menu, and no language group, radio or language button", async () => {
     vi.stubEnv("VITE_CHAT_MARATHI_UI", "true");
     openStored();
     await screen.findByText("what is a prop");
-    const group = within(header()).getByRole("group", { name: en["language.label"] });
-    for (const b of within(group).getAllByRole("button")) {
-      expect(b.className).toMatch(/\btext-xs\b/);
-      expect(b.className).not.toMatch(/\bpx-4\b/);
-      expect(b.className).toMatch(/min-h-\[44px\]/);
-    }
-    expect(group.parentElement).toBe(moreButton().parentElement?.parentElement ?? moreButton().parentElement);
+    const bar = within(header());
+    expect(bar.getByRole("button", { name: en["history.open"] })).toBeTruthy();
+    expect(bar.getByRole("link", { name: en["chat.new"] })).toBeTruthy();
+    expect(moreButton()).toBeTruthy();
+    expect(bar.queryByRole("group", { name: "Language" })).toBeNull();
+    expect(bar.queryByRole("radiogroup")).toBeNull();
+    expect(bar.queryByRole("radio")).toBeNull();
+    expect(bar.queryByRole("button", { name: "मराठी" })).toBeNull();
+    expect(bar.queryByRole("button", { name: "English" })).toBeNull();
+    expect(document.body.textContent).not.toContain("मराठी");
   });
 });
 

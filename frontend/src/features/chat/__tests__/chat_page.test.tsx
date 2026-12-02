@@ -370,13 +370,20 @@ describe("accessibility of the page structure", () => {
 });
 
 describe("language", () => {
-  it("with the Marathi flag on, the switch is in the page header and Marathi labels show", async () => {
+  // 6b-14 (deliberate change): the language switch is no longer on the chat page. The choice is made on the Settings page, and the chat
+  // page only reads it. This test used to click the switch in the header; it now has the page header carry no language control at all,
+  // and changes the language through the store (what the Settings radio group does) to prove the labels still follow it.
+  it("with the Marathi flag on, the header has no language control, and the labels follow a change made elsewhere", async () => {
     vi.stubEnv("VITE_CHAT_MARATHI_UI", "true");
     renderChatPage();
     await ready();
-    const group = screen.getByRole("group", { name: en["language.label"] });
-    expect(within(screen.getByTestId("chat-header")).getByRole("group", { name: en["language.label"] })).toBe(group);
-    await userEvent.click(within(group).getByRole("button", { name: mr["language.mr"] }));
+    const header = within(screen.getByTestId("chat-header"));
+    expect(header.queryByRole("group", { name: "Language" })).toBeNull();
+    expect(header.queryByRole("radiogroup")).toBeNull();
+    expect(header.queryByRole("button", { name: "मराठी" })).toBeNull();
+    expect(header.queryByRole("button", { name: "English" })).toBeNull();
+    expect(screen.queryByRole("radio")).toBeNull();
+    act(() => setUiLanguage("mr"));
     expect(await screen.findByRole("heading", { level: 1, name: mr["chat.title"] })).toBeTruthy();
     expect(screen.getByLabelText(mr["aria.composer"])).toBeTruthy();
     expect(screen.getByText(mr["state.empty"])).toBeTruthy();
@@ -388,7 +395,9 @@ describe("language", () => {
     resetLanguageStore();
     renderChatPage();
     await ready();
-    expect(screen.queryByRole("group", { name: en["language.label"] })).toBeNull();
+    // 6b-14: the key language.label is gone with the switch; the page has no language control of any kind.
+    expect(screen.queryByRole("group", { name: "Language" })).toBeNull();
+    expect(screen.queryByRole("radiogroup")).toBeNull();
     expect(screen.getByRole("heading", { level: 1, name: en["chat.title"] })).toBeTruthy();
     expect(document.body.textContent).not.toContain(mr["chat.title"]);
     expect(document.body.textContent).not.toContain(mr["composer.send"]);

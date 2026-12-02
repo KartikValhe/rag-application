@@ -2,6 +2,7 @@
 // and it uses exactly one key. The source guard (__tests__/source_guard.test.ts) enforces both rules.
 // The storage object is injected, so every function here is testable without a browser.
 import { defaultLanguageFromNavigator, type UiLanguage } from "./language.ts";
+import { isLanguageCode } from "./languageOptions.ts";
 
 export const LANGUAGE_STORAGE_KEY = "chat_ui_language";
 
@@ -10,9 +11,9 @@ export interface LanguageStorage {
   setItem(key: string, value: string): void;
 }
 
-/** Only the exact strings "en" and "mr" are accepted. Everything else (hi, unknown, markup, other case) is ignored. */
+/** Only the exact codes of the language list (languageOptions.ts) are accepted. Everything else (hi, unknown, markup, other case) is ignored. */
 function parse(raw: unknown): UiLanguage | null {
-  return raw === "en" || raw === "mr" ? raw : null;
+  return isLanguageCode(raw) ? raw : null;
 }
 
 /** The browser's storage, or null when it is not available or blocked. */
@@ -35,7 +36,7 @@ export function readLanguagePreference(storage: LanguageStorage | null, marathiE
   }
 }
 
-/** Stores "en" or "mr". Returns false (and stores nothing) for any other value, with the flag off, or when storage fails. */
+/** Stores a code of the language list. Returns false (and stores nothing) for any other value, with the flag off, or when storage fails. */
 export function writeLanguagePreference(storage: LanguageStorage | null, language: unknown, marathiEnabled: boolean): boolean {
   const value = parse(language);
   if (!marathiEnabled || !storage || value === null) return false;

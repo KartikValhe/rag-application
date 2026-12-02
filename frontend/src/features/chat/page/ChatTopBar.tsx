@@ -2,7 +2,6 @@ import React from "react";
 import { Link } from "react-router-dom";
 import { History, SquarePen } from "lucide-react";
 import { cn } from "@/utils/cn";
-import { LanguageSwitch } from "../components/LanguageSwitch";
 import { useChatLabels } from "../i18n/useChatLabels";
 import { MoreMenu, type MoreMenuItem } from "./MoreMenu";
 import { ScopeReadOnly } from "./ScopeReadOnly";
@@ -29,8 +28,8 @@ const ICON_BUTTON =
   "inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-full text-text-muted transition-colors hover:bg-surface-hover hover:text-text focus:outline-none focus-visible:ring-2 focus-visible:ring-primary";
 
 // The slim top bar of the chat page (step 6b-13). Left: the History toggle and the chat title (the title of an opened chat, or "New
-// chat"), with the scope pill beside or under it. Right: the language switch (compact, until 6b-14 moves it to Settings), the New
-// chat link and the more menu. Every control is an icon with a text name from the label table (the icon itself is hidden from screen
+// chat"), with the scope pill beside or under it. Right: the New chat link and the more menu.
+// The language choice is on the Settings page since 6b-14; this bar only reads it. Every control is an icon with a text name from the label table (the icon itself is hidden from screen
 // readers) and a 44 px target. The row of three text buttons it replaces is gone.
 //  - New chat stays a real link to /chat (a new page, as before; while an answer is being written the page asks first).
 //  - The more menu only has an item for a chat that exists; with no item there is no button.
@@ -57,7 +56,6 @@ export const ChatTopBar: React.FC<ChatTopBarProps> = ({ heading, preview, openTi
           {scope ? <ScopeReadOnly classTitle={scope.classTitle} subjectName={scope.subjectName} /> : null}
         </div>
         <div className="flex shrink-0 items-center gap-0.5 sm:gap-1">
-          <LanguageSwitch compact />
           <Link to={newChatPath} aria-label={t("chat.new")} className={ICON_BUTTON} onClick={onNewChat}>
             <SquarePen className="h-5 w-5" aria-hidden="true" />
           </Link>

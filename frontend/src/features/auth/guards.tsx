@@ -84,7 +84,9 @@ export const AdminRoute: React.FC<{
 export const TeacherRoute: React.FC<{
   children: React.ReactNode;
   permission?: string;
-}> = ({ children, permission }) => {
+  /** Only users with the teacher role (step 6b-14, the Settings page). A tenant admin without the role is refused, like a student. */
+  teacherOnly?: boolean;
+}> = ({ children, permission, teacherOnly = false }) => {
   const { user, isAuthenticated, isLoading } = useAuth();
   const { can } = usePermission();
   const location = useLocation();
@@ -99,6 +101,20 @@ export const TeacherRoute: React.FC<{
 
   if (!isAuthenticated) {
     return <Navigate to="/login" state={loginRedirectState(location)} replace />;
+  }
+
+  if (teacherOnly && !isTeacherRole(user)) {
+    const isAdmin = isAdminUser(user);
+    return (
+      <AppShell>
+        <ForbiddenState
+          title="Faculty Access Required (403)"
+          description="These settings are available to teachers only."
+          backPath={isAdmin ? "/admin" : "/student/dashboard"}
+          backLabel={isAdmin ? "Return to Admin Overview" : "Return to Student Portal"}
+        />
+      </AppShell>
+    );
   }
 
   if (!isTeacherOrAdminUser(user)) {

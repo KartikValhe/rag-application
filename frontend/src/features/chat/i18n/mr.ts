@@ -72,10 +72,6 @@ export const mr: LabelTable = {
   "error.retry": "पुन्हा प्रयत्न करा",
   "error.askAgain": "पुन्हा विचारा",
 
-  "language.label": "भाषा",
-  "language.en": "English",
-  "language.mr": "मराठी",
-
   "aria.messages": "चॅटमधील संदेश",
   "aria.composer": "तुमचा प्रश्न",
   "aria.history.list": "चॅटची यादी",

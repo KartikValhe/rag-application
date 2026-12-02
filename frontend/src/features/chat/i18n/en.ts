@@ -68,10 +68,6 @@ export const en: LabelTable = {
   "error.retry": "Try again",
   "error.askAgain": "Ask again",
 
-  "language.label": "Language",
-  "language.en": "English",
-  "language.mr": "मराठी",
-
   "aria.messages": "Chat messages",
   "aria.composer": "Your question",
   "aria.history.list": "List of chats",

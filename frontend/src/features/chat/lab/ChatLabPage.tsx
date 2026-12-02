@@ -1,5 +1,5 @@
 import React from "react";
-import { LanguageSwitch } from "../components/LanguageSwitch";
+import { LanguageRadioGroup } from "../components/LanguageRadioGroup";
 import { LABEL_KEYS, LABEL_WHERE, type LabelKey } from "../i18n/labelKeys";
 import { en } from "../i18n/en";
 import { mr } from "../i18n/mr";
@@ -44,8 +44,11 @@ const ChatLabPage: React.FC = () => {
       <h1 className="mb-1 text-2xl font-bold">Chat render lab</h1>
       <p className="mb-6 text-sm text-text-muted">Development only. No backend calls. Current UI language: {language}.</p>
 
-      <Section title="Language switch">
-        <LanguageSwitch />
+      <Section title="Chat language (the Settings radio group)">
+        <h3 id="lab-chat-language" className="mb-2 text-sm font-semibold">
+          Chat language
+        </h3>
+        <LanguageRadioGroup labelledBy="lab-chat-language" />
         <p className="mt-3 text-sm" lang={langAttr(language)}>
           {t("composer.placeholder")} / {t("composer.send")} / {t("sources.page", { n: 3 })} / {t("limit.retry", { n: 12 })}
         </p>

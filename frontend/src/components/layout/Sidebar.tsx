@@ -18,6 +18,7 @@ import {
   Calendar,
   Clock,
   MessageSquare,
+  Settings,
 } from "lucide-react";
 import { cn } from "@/utils/cn";
 import { useAuth } from "@/features/auth/AuthContext";
@@ -153,6 +154,13 @@ export const Sidebar: React.FC<SidebarProps> = ({
           icon: MessageSquare,
           permission: "chat:use",
         },
+        // Settings (6b-14): the last item of each portal. Its only section is the chat language, so it needs the chat permission.
+        {
+          label: "Settings",
+          href: "/admin/settings",
+          icon: Settings,
+          permission: "chat:use",
+        },
       ],
     },
     {
@@ -193,6 +201,12 @@ export const Sidebar: React.FC<SidebarProps> = ({
           icon: Calendar,
           permission: "timetable:manage",
         },
+        {
+          label: "Settings",
+          href: "/teacher/settings",
+          icon: Settings,
+          permission: "chat:use",
+        },
       ],
     },
     {
@@ -220,6 +234,12 @@ export const Sidebar: React.FC<SidebarProps> = ({
           label: "Class Timetable",
           href: "/student/schedule",
           icon: Calendar,
+        },
+        {
+          label: "Settings",
+          href: "/student/settings",
+          icon: Settings,
+          permission: "chat:use",
         },
       ],
     },

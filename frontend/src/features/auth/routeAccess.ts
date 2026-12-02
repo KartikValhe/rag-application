@@ -33,12 +33,13 @@ export function isStudentOrAdminUser(user: MaybeUser): boolean {
   return isAdminUser(user) || isStudentRole(user);
 }
 
-/** The guard that protects a route: AdminRoute, TeacherRoute, StudentRoute, StudentRoute studentOnly, ProtectedRoute. */
-export type RouteGuard = "admin" | "teacher" | "student" | "studentOnly" | "member";
+/** The guard that protects a route: AdminRoute, TeacherRoute, TeacherRoute teacherOnly, StudentRoute, StudentRoute studentOnly, ProtectedRoute. */
+export type RouteGuard = "admin" | "teacher" | "teacherOnly" | "student" | "studentOnly" | "member";
 
 export const GUARD_RULES: Readonly<Record<RouteGuard, (user: MaybeUser) => boolean>> = {
   admin: isAdminUser,
   teacher: isTeacherOrAdminUser,
+  teacherOnly: isTeacherRole,
   student: isStudentOrAdminUser,
   studentOnly: isStudentRole,
   member: (user) => user != null,
@@ -59,6 +60,8 @@ export const ROUTE_ACCESS: ReadonlyArray<{ readonly path: string; readonly guard
   { path: "/admin/materials", guard: "admin" },
   { path: "/admin/materials/usage", guard: "admin" },
   { path: "/admin/materials/:documentId", guard: "admin" },
+  // The Settings page (6b-14), one address per portal. Each is open to its own role only, so a role never reaches another role's settings.
+  { path: "/admin/settings", guard: "admin" },
   { path: "/dashboard", guard: "member" },
   { path: "/teacher/dashboard", guard: "teacher" },
   { path: "/teacher/classes", guard: "teacher" },
@@ -67,10 +70,12 @@ export const ROUTE_ACCESS: ReadonlyArray<{ readonly path: string; readonly guard
   { path: "/teacher/timetables", guard: "teacher" },
   { path: "/teacher/materials", guard: "teacher" },
   { path: "/teacher/materials/:documentId", guard: "teacher" },
+  { path: "/teacher/settings", guard: "teacherOnly" },
   { path: "/student/dashboard", guard: "student" },
   { path: "/student/classes", guard: "student" },
   { path: "/student/classes/:classId", guard: "student" },
   { path: "/student/schedule", guard: "student" },
+  { path: "/student/settings", guard: "studentOnly" },
   { path: "/chat", guard: "studentOnly" },
   { path: "/chat/:conversationId", guard: "studentOnly" },
   // The teacher and admin preview of the chat (6b-12a): the same page under its own address. A student never opens it, and

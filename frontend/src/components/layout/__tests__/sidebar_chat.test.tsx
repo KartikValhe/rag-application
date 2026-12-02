@@ -44,7 +44,8 @@ describe("chat item in the sidebar", () => {
     const links = renderSidebar(["student"], ["chat:use", "timetable:view"]);
     expect(links[0].getAttribute("href")).toBe("/chat");
     expect(links[0].textContent).toContain("Study Assistant");
-    expect(links.map((l) => l.getAttribute("href"))).toEqual(["/chat", "/student/dashboard", "/student/classes", "/student/schedule"]);
+    // 6b-14 (deliberate change): the student portal got a last item, Settings. The chat item is still first, the other three are unchanged.
+    expect(links.map((l) => l.getAttribute("href"))).toEqual(["/chat", "/student/dashboard", "/student/classes", "/student/schedule", "/student/settings"]);
   });
 
   it("it is marked as the current page on the chat page", () => {

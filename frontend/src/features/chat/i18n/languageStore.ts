@@ -2,6 +2,7 @@
 // Storage is touched only through languagePreference.ts. With the Marathi flag off the language is always "en".
 import { isMarathiUiEnabled } from "./marathiFlag";
 import { getBrowserStorage, resolveUiLanguage, writeLanguagePreference } from "./languagePreference";
+import { isLanguageCode } from "./languageOptions";
 import type { UiLanguage } from "./language";
 
 let current: UiLanguage | undefined;
@@ -16,9 +17,9 @@ export function getUiLanguage(): UiLanguage {
   return current;
 }
 
-/** The user's choice. Only "en" and "mr" are accepted, and nothing happens with the flag off. */
+/** The user's choice. Only the codes of the language list are accepted, and nothing happens with the flag off. */
 export function setUiLanguage(language: UiLanguage): void {
-  if (!isMarathiUiEnabled() || (language !== "en" && language !== "mr")) return;
+  if (!isMarathiUiEnabled() || !isLanguageCode(language)) return;
   writeLanguagePreference(getBrowserStorage(), language, true);
   current = language;
   listeners.forEach((listener) => listener());

@@ -67,9 +67,8 @@ test("labels carry no markup", () => {
 });
 
 test("Marathi labels are Devanagari: no Latin letters except the allowed few", () => {
-  const allowed = new Set<LabelKey>(["language.en"]); // the English name of a language is shown in English
+  // 6b-14: no key is allowed Latin letters any more (the English language name moved to the language list).
   for (const key of LABEL_KEYS) {
-    if (allowed.has(key)) continue;
     assert.ok(!/[A-Za-z]/.test(mr[key].split("{n}").join("")), `mr ${key} has Latin letters: ${mr[key]}`);
     if (!/^[\s{}n/0-9]+$/.test(mr[key])) assert.ok(/[ऀ-ॿ]/.test(mr[key]), `mr ${key} has no Devanagari`);
   }
@@ -77,7 +76,7 @@ test("Marathi labels are Devanagari: no Latin letters except the allowed few", (
 
 test("the screens of 6b-6 to 6b-10 have their keys", () => {
   const areas = new Set(LABEL_KEYS.map((k) => k.split(".")[0]));
-  for (const area of ["scope", "composer", "chat", "history", "delete", "feedback", "sources", "notice", "limit", "stream", "state", "error", "language", "aria"]) {
+  for (const area of ["scope", "composer", "chat", "history", "delete", "feedback", "sources", "notice", "limit", "stream", "state", "error", "aria"]) {
     assert.ok(areas.has(area), `missing area ${area}`);
   }
   assert.equal(en["composer.counter"], "{n} / 500");
@@ -117,4 +116,13 @@ test("the 6b-9 labels have where-used notes and both languages", () => {
   }
   assert.ok(en["limit.retry"].includes("{n}") && mr["limit.retry"].includes("{n}"));
   assert.ok(!en["limit.retryMinutes"].includes("{n}") && !mr["limit.retryMinutes"].includes("{n}"));
+});
+
+// Step 6b-14: the language names and the group label now live in the one language list (i18n/languageOptions.ts) and in the Settings page.
+// The three keys of the old switch are gone from the key list and from both tables.
+test("the language.* keys of the removed switch are gone", () => {
+  for (const key of ["language.label", "language.en", "language.mr"]) {
+    assert.ok(!(LABEL_KEYS as string[]).includes(key), `${key} is still a key`);
+    assert.ok(!(key in en) && !(key in mr), `${key} is still in a table`);
+  }
 });

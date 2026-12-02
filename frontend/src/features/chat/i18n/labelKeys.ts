@@ -79,11 +79,6 @@ export const LABEL_WHERE = {
   "error.retry": "Any chat screen (6b-6 to 6b-10): retry button on an error",
   "error.askAgain": "Chat page (6b-7): button that asks the same question again as a new question (after Stop, an interrupted answer, a stream error or a refusal)",
 
-  // ----- language switch (6b-4) -----
-  "language.label": "Language switch (6b-4): label of the group",
-  "language.en": "Language switch (6b-4): name of English, in English",
-  "language.mr": "Language switch (6b-4): name of Marathi, in Marathi",
-
   // ----- aria labels -----
   "aria.messages": "Chat page (6b-6): label of the list of messages",
   "aria.composer": "Composer (6b-6): accessible name of the question box",

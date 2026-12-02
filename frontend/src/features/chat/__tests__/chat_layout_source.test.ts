@@ -30,7 +30,8 @@ const PAGE_FILES = [
   "sources/SourcesPanel.tsx",
   "history/HistoryPanel.tsx",
   "history/ConversationRow.tsx",
-  "components/LanguageSwitch.tsx",
+  // 6b-14: the two-button switch (LanguageSwitch.tsx) was replaced by the radio group of the Settings page; same rule for the new file.
+  "components/LanguageRadioGroup.tsx",
 ];
 
 const POSITIONING = /(?<![\w:[-])((?:[a-z0-9-]+:)*)(absolute|fixed|sticky)(?![\w-])/g;

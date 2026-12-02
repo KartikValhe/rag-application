@@ -40,6 +40,7 @@ import { MaterialsListPage } from "@/features/documents/pages/MaterialsListPage"
 import { MaterialDetailPage } from "@/features/documents/pages/MaterialDetailPage";
 import { MaterialsUsagePage } from "@/features/documents/pages/MaterialsUsagePage";
 import { ChatRoute } from "@/features/chat/page/ChatRoute";
+import { SettingsPage } from "@/features/settings/SettingsPage";
 import { ErrorBoundary } from "@/components/layout";
 
 // Development-only render lab for the chat screens (step 6b-4). The condition is a build-time constant, so a production
@@ -217,6 +218,32 @@ export const App: React.FC = () => {
                       <AdminRoute permission="document:view">
                         <MaterialDetailPage />
                       </AdminRoute>
+                    }
+                  />
+
+                  {/* Settings (6b-14): one shared page, one address and one strict guard per portal */}
+                  <Route
+                    path="/admin/settings"
+                    element={
+                      <AdminRoute>
+                        <SettingsPage />
+                      </AdminRoute>
+                    }
+                  />
+                  <Route
+                    path="/teacher/settings"
+                    element={
+                      <TeacherRoute teacherOnly>
+                        <SettingsPage />
+                      </TeacherRoute>
+                    }
+                  />
+                  <Route
+                    path="/student/settings"
+                    element={
+                      <StudentRoute studentOnly>
+                        <SettingsPage />
+                      </StudentRoute>
                     }
                   />
 

@@ -25,7 +25,7 @@ Contract with the server: `../docs/api/phase6.md`. Plan and build records: `../d
 | `controller/` | The turn controller, its store, one-frame-at-a-time updates, polling for a stored answer |
 | `stream/` | The stream client (one POST, reads `text/event-stream`), retry rules, bindings to the app |
 | `errors/` | The one mapper from a server or network error to a code and a text |
-| `i18n/` | English and Marathi labels, the language switch state, the Marathi build flag |
+| `i18n/` | English and Marathi labels, the language list, the saved choice, the Marathi build flag |
 | `markdown/` | Our own small answer parser (to a tree with no attributes) |
 | `render/` | Draws that tree as React elements; no HTML strings |
 | `math/` | Maths as MathML through an allowlist (Temml) |
@@ -35,7 +35,7 @@ Contract with the server: `../docs/api/phase6.md`. Plan and build records: `../d
 | `page/` | `ChatPage`, composer, class and subject picker, notices |
 | `lab/` | Development-only render lab (`/dev/chat-lab`); not in production builds |
 
-Also: `sse/` (incremental SSE parser), `session/` (clean-up at logout), `limits/` (wait countdown), `components/` (language switch).
+Also: `sse/` (incremental SSE parser), `session/` (clean-up at logout), `limits/` (wait countdown), `components/` (the language radio group of the Settings page).
 
 ## Commands and CI checks
 
@@ -66,7 +66,7 @@ All are read by the dev server or the build, never at run time in the browser. N
 
 | Variable | Effect |
 | :--- | :--- |
-| `VITE_CHAT_MARATHI_UI` | Marathi labels and the language switch. Unset: **on in `npm run dev`, off in `npm run build`**. `true` or `false` wins over that. Switch it on in a production build only after the owner has signed the Marathi off |
+| `VITE_CHAT_MARATHI_UI` | Marathi labels and the Marathi choice on the Settings page. Unset: **on in `npm run dev`, off in `npm run build`**. `true` or `false` wins over that. Switch it on in a production build only after the owner has signed the Marathi off |
 | `VITE_DEV_ALLOWED_HOSTS` | Dev only. Extra host names Vite accepts, comma separated, for example `.nip.io` or `acme.192.168.1.23.nip.io`. Plain host names only (one leading dot allowed, at least two labels after it); an invalid entry is ignored and the start-up prints one line with its number |
 | `VITE_DEV_PROXY_TARGET` | Dev only. Where `/api` goes. Default `http://localhost:8000`. Only `http(s)` to localhost or a private address; anything else is ignored with one line |
 | `VITE_API_URL` | Build or dev. The API base the app calls. Default `/api/v1`, a same-origin path that the dev proxy forwards. A production build behind a proxy keeps the default |

@@ -44,6 +44,20 @@ const openHistory = async () => {
   return screen.findByTestId("history-panel");
 };
 
+// 6b-14: the preview page, like the student page, has no language control; the choice is made on the Settings page.
+describe("no language control on the preview page", () => {
+  it.each([["teacher", TEACHER], ["tenant admin", ADMIN]])("a %s sees no language group, radio or language button", async (_name, roles) => {
+    vi.stubEnv("VITE_CHAT_MARATHI_UI", "true");
+    mountChat({ roles, preview: true });
+    await screen.findByTestId("preview-badge");
+    expect(screen.queryByRole("group", { name: "Language" })).toBeNull();
+    expect(screen.queryByRole("radiogroup")).toBeNull();
+    expect(screen.queryByRole("radio")).toBeNull();
+    expect(screen.queryByRole("button", { name: "मराठी" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "English" })).toBeNull();
+  });
+});
+
 describe("the Preview badge", () => {
   it.each([["teacher", TEACHER], ["tenant admin", ADMIN]])("a %s sees a Preview badge and the line about limits in the page header", async (_name, roles) => {
     mountChat({ roles, preview: true });
