@@ -14,21 +14,21 @@ export const LABEL_WHERE = {
 
   // ----- composer (6b-6, 6b-7) -----
   "composer.placeholder": "Composer (6b-6): placeholder of the question box",
-  "composer.send": "Composer (6b-6): send button",
-  "composer.stop": "Composer (6b-7): stop button while an answer is being written",
+  "composer.send": "Composer (6b-6, 6b-13): accessible name of the round icon send button inside the question box",
+  "composer.stop": "Composer (6b-7, 6b-13): accessible name of the round icon stop button that takes the place of send while an answer is being written",
   "composer.counter": "Composer (6b-6): character counter, {n} typed of 500 allowed",
 
   // ----- new chat, history, delete (6b-10) -----
-  "chat.new": "Chat page (6b-10): new chat button",
+  "chat.new": "Chat page (6b-10, 6b-13): accessible name of the New chat icon in the top bar, and the title shown there for a chat that has not started",
   "history.title": "History sheet (6b-10): title",
-  "history.open": "Chat page (6b-10): button that opens the history list (the word History)",
+  "history.open": "Chat page (6b-10, 6b-13): accessible name of the History icon button in the top bar that opens and closes the history list (the word History)",
   "history.back": "History view (6b-10): button that closes the history list and goes back to the chat area; needed on narrow screens, where the list replaces the chat",
   "history.more": "History view (6b-10): button that loads the next older page of the student's chats",
   "history.capped": "History view (6b-10): shown when the overall cap of listed chats is reached; {n} is that cap",
   "history.untitled": "History view (6b-10): the name of a chat that has no title yet (its title is the first question and is student text, shown as plain text)",
   "history.close": "History sheet (6b-10): close button",
   "history.empty": "History sheet (6b-10): empty state, no stored chats yet",
-  "delete.action": "History sheet (6b-10): delete button of one chat",
+  "delete.action": "History sheet (6b-10): delete button of one chat; also (6b-13) the one item of the more menu in the top bar",
   "delete.confirm.title": "Delete confirmation (6b-10): title",
   "delete.confirm.body": "Delete confirmation (6b-10): what happens; says only that the chat leaves the student's history and promises nothing about retention or servers",
   "delete.confirm.yes": "Delete confirmation (6b-10): confirm button",
@@ -73,7 +73,7 @@ export const LABEL_WHERE = {
   "stream.interrupted": "Turn notice (6b-7, also 6b-9): the answer stopped part-way (the stream died, stalled, or the student pressed Stop); the student can ask again",
 
   // ----- empty and loading states, generic errors (6b-6 to 6b-10) -----
-  "state.empty": "Chat page (6b-6): empty chat, invitation to ask a first question",
+  "state.empty": "Chat page (6b-6, 6b-13): empty chat, invitation to ask a first question; since 6b-13 it is the short heading above the class and subject selects",
   "state.loading": "Chat page, history sheet (6b-6, 6b-10): loading",
   "error.generic": "Any chat screen (6b-6 to 6b-10): a generic error with no special code",
   "error.retry": "Any chat screen (6b-6 to 6b-10): retry button on an error",
@@ -93,7 +93,7 @@ export const LABEL_WHERE = {
   "aria.code": "Answer text (6b-5b, every answer): accessible name of a scrollable, focusable code block inside an answer",
 
   // ----- chat page (6b-6) -----
-  "chat.title": "Chat page (6b-6): page title (the h1) and the name of the assistant above each answer",
+  "chat.title": "Chat page (6b-6, 6b-13): page title (the visually hidden h1) and the visually hidden name of the assistant before each answer",
   "chat.skip": "Chat page (6b-6): skip link, moves focus past the class and subject picker to the question box",
   "chat.scopeHint": "Scope picker (6b-6): explains that class and subject are chosen before the first question and cannot be changed after it",
   "chat.noClasses.title": "Chat page (6b-6): empty state title, the student is in no class",
@@ -112,10 +112,12 @@ export const LABEL_WHERE = {
   "chat.newConfirm.title": "New chat confirmation (6b-10): title, asked only while an answer is being written",
   "chat.newConfirm.body": "New chat confirmation (6b-10): what happens to the running answer",
   "chat.newConfirm.yes": "New chat confirmation (6b-10): confirm button",
-  "chat.jumpLatest": "Message list (6b-7): button that scrolls back to the newest text after the student scrolled up while an answer streams",
-  "status.working": "Status line for screen readers (6b-6): an answer is being prepared; announced once, never per token",
+  "chat.jumpLatest": "Message list (6b-7, 6b-13): accessible name of the small round arrow button that scrolls back to the newest text after the student scrolled up while an answer streams",
   "status.ready": "Status line for screen readers (6b-6): the answer is complete; announced once",
-  "message.you": "Message list (6b-6): speaker label above the student's own question",
+  "message.you": "Message list (6b-6, 6b-13): speaker label of the student's own question; since 6b-13 it is visually hidden and read by screen readers only",
+  "status.thinking": "Status line for screen readers (6b-13, replaces status.working of 6b-6): the student pressed Send; announced once at Send and not written again until the answer ends, never per token (the three dots themselves are silent)",
+  "thinking.slow": "Message list (6b-13): a quiet extra line under the three dots when no answer text has arrived after 8 seconds; visible, not announced",
+  "menu.more": "Chat page top bar (6b-13): accessible name of the more button and of the menu it opens (the only item for now is Delete chat)",
   "aria.scope": "Scope picker (6b-6): accessible name of the class and subject group, also when it is read-only",
 } as const;
 

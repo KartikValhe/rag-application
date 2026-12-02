@@ -14,6 +14,8 @@ import { initialTurnState } from "../turn/reducer";
 import { presentTurn } from "../turn/presentTurn";
 import type { TurnState } from "../turn/types";
 import type { ChatScope, ChatTurnController, ChatTurnView } from "../controller/ChatTurnController";
+import type { WaitView } from "../controller/waitCountdown";
+import type { Timers } from "../controller/time";
 
 // Opt in to the router's next-version behaviour, so it does not print its upgrade warnings (a test must see no console output).
 export const ROUTER_FUTURE = { v7_startTransition: true, v7_relativeSplatPath: true } as const;
@@ -55,8 +57,8 @@ export interface FakeController {
   sent: string[];
   scopes: Array<ChatScope | null>;
   calls: { stop: number; retry: number; askAgain: number };
-  /** Replace what the controller reports. */
-  set: (next: { state?: TurnState; turns?: ChatTurnView[] }) => void;
+  /** Replace what the controller reports. `polling` and `wait` are the 6b-9 states (step 6b-13 lets a test set them by hand). */
+  set: (next: { state?: TurnState; turns?: ChatTurnView[]; polling?: boolean; wait?: WaitView | null }) => void;
 }
 
 /**
@@ -64,7 +66,12 @@ export interface FakeController {
  * `startsTurnOnSend`, adds a turn that is running, like the real one will).
  */
 export function createFakeController(initial: { state?: TurnState; turns?: ChatTurnView[]; startsTurnOnSend?: boolean } = {}): FakeController {
-  let snapshot = { state: initial.state ?? turnState(), turns: initial.turns ?? [] };
+  let snapshot: { state: TurnState; turns: ChatTurnView[]; polling: boolean; wait: WaitView | null } = {
+    state: initial.state ?? turnState(),
+    turns: initial.turns ?? [],
+    polling: false,
+    wait: null,
+  };
   const listeners = new Set<() => void>();
   const emit = () => listeners.forEach((l) => l());
   const fake: FakeController = {
@@ -90,8 +97,8 @@ export function createFakeController(initial: { state?: TurnState; turns?: ChatT
         // What the real controller derives from the state alone (the fakes hold no record of how a turn ended).
         presentation: presentTurn(snap.state, null),
         conversationStarted: snap.turns.length > 0 || snap.state.phase !== "idle",
-        wait: null,
-        polling: false,
+        wait: snap.wait,
+        polling: snap.polling,
         conversationId: null,
         stored: { phase: "none", error: null, hasEarlier: false, loadingEarlier: false, earlierError: null, capped: false },
         open() {},
@@ -141,6 +148,8 @@ export interface RenderOptions {
   client?: QueryClient;
   /** The REST calls of history, the stored chat, delete and feedback (6b-10). Default: a fake that knows no conversation. */
   api?: ChatRestApi;
+  /** Step 6b-13: a manual clock for the 8-second "still working" line of the thinking state. Default: the real timers. */
+  timers?: Timers;
   /** Step 6b-12a: the teacher and admin preview. Default: true when the route starts with /preview/chat. The route defaults to /preview/chat then. */
   preview?: boolean;
 }
@@ -166,10 +175,10 @@ export function renderChatPage(options: RenderOptions = {}) {
       <MemoryRouter initialEntries={[route]} future={ROUTER_FUTURE}>
         <Probe />
         <Routes>
-          <Route path="/chat" element={<ChatRoute useTurnController={options.useController ?? fake?.useController} touchInput={options.touchInput ?? false} api={restApi} />} />
-          <Route path="/chat/:conversationId" element={<ChatRoute useTurnController={options.useController ?? fake?.useController} touchInput={options.touchInput ?? false} api={restApi} />} />
-          <Route path="/preview/chat" element={<ChatRoute preview useTurnController={options.useController ?? fake?.useController} touchInput={options.touchInput ?? false} api={restApi} />} />
-          <Route path="/preview/chat/:conversationId" element={<ChatRoute preview useTurnController={options.useController ?? fake?.useController} touchInput={options.touchInput ?? false} api={restApi} />} />
+          <Route path="/chat" element={<ChatRoute useTurnController={options.useController ?? fake?.useController} touchInput={options.touchInput ?? false} api={restApi} timers={options.timers} />} />
+          <Route path="/chat/:conversationId" element={<ChatRoute useTurnController={options.useController ?? fake?.useController} touchInput={options.touchInput ?? false} api={restApi} timers={options.timers} />} />
+          <Route path="/preview/chat" element={<ChatRoute preview useTurnController={options.useController ?? fake?.useController} touchInput={options.touchInput ?? false} api={restApi} timers={options.timers} />} />
+          <Route path="/preview/chat/:conversationId" element={<ChatRoute preview useTurnController={options.useController ?? fake?.useController} touchInput={options.touchInput ?? false} api={restApi} timers={options.timers} />} />
           <Route path="/teacher/dashboard" element={<div>TEACHER HOME</div>} />
           <Route path="/admin" element={<div>ADMIN HOME</div>} />
           <Route path="/student/dashboard" element={<div>DASHBOARD PAGE</div>} />

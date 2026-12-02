@@ -245,9 +245,11 @@ describe("the states", () => {
     await openHistory();
     const area = screen.getByTestId("chat-area");
     expect(area.className).toMatch(/\bhidden\b/);
-    expect(area.className).toMatch(/md:flex/);
+    // Step 6b-13 (changed): the side-by-side layout starts at lg (1024 px), not md (768 px): the page now has the portal sidebar, the
+    // history column and a conversation column of about 48rem, which need the wider screen.
+    expect(area.className).toMatch(/lg:flex/);
     expect(screen.getByTestId("history-panel").className).toMatch(/w-full/);
-    expect(screen.getByTestId("history-panel").className).toMatch(/md:w-/);
+    expect(screen.getByTestId("history-panel").className).toMatch(/lg:w-/);
     expect(screen.getByTestId("history-panel").className).not.toMatch(/\bfixed\b|\babsolute\b/);
   });
 });

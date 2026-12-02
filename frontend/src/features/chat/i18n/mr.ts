@@ -103,8 +103,10 @@ export const mr: LabelTable = {
   "chat.newConfirm.body": "लिहिले जात असलेले उत्तर थांबवले जाईल.",
   "chat.newConfirm.yes": "नवीन चॅट सुरू करा",
   "chat.jumpLatest": "सर्वात नवीन उत्तराकडे जा",
-  "status.working": "तुमच्या उत्तरावर काम सुरू आहे…",
   "status.ready": "उत्तर तयार आहे.",
   "message.you": "तुम्ही",
+  "status.thinking": "विचार करत आहे…",
+  "thinking.slow": "अजूनही काम सुरू आहे…",
+  "menu.more": "आणखी पर्याय",
   "aria.scope": "वर्ग आणि विषय",
 };

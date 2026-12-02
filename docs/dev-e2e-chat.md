@@ -499,3 +499,31 @@ Student chat page as in section 12.
 ### 14g. What to send back
 
 For each check: pass or fail, the phone and browser, and for a fail a screenshot and the Network tab (status codes, the URLs, whether a `DELETE` or `PUT` was sent when it should not have been, and the `GET .../messages` calls).
+
+## 15. The new chat layout and the thinking state (step 6b-13)
+
+Nothing here has been looked at on a phone: the tests check class tokens and structure, because jsdom has no layout and no CSS. Since 6b-13 the controls of sections 11 to 14 are icons: **History** is the clock icon at the left of the top bar, **New chat** is the pen-on-square icon, **Delete chat** is the only item of the menu behind the three dots (it exists only for a chat that exists, and is greyed while an answer is being written), and **Stop** is the round square icon that takes the place of the round arrow (Send) while an answer is being written. Every icon has a text name for screen readers.
+
+### 15a. The lab ("Chat layout", no backend, a phone is fine)
+
+Open `/dev/chat-lab` as in section 10 and scroll to "Chat layout". Pick a scenario; switch "Phone width (360 px)" and "Full width".
+
+1. **empty.** A short heading and the two selects in the middle; the top bar says "New chat". Choose a class and a subject, type a question, press Send: the dots appear at once, after about a second and a half the words come, then the thumbs. The selects are gone and the top bar shows the pill "Class 10A · Mathematics" (read-only: tapping it does nothing).
+2. **thinking.** Three dots under your question, no text. **slow thinking.** The dots and, under them, "Still working on it…". In the real page this line comes after 8 seconds without a first word.
+3. **streaming.** Some words and the round Stop button where Send was.
+4. **finished.** The answer, the number chips and the Sources line, then the two small thumbs under the answer. Press a thumb: the comment box opens inside the message, in the flow, and nothing is covered.
+5. **refusal.** The notice and "Ask again" are in a row under the thumbs, as text, never on top of the thumbs. **error.** The error text, "Try again in 12 seconds" and a greyed "Try again".
+6. **long.** A long conversation scrolls inside its own area; scroll up and the round arrow appears just above the question box.
+7. **hostile.** A title and a message with markup, a script text, a markdown image, a very long word: all plain text, nothing wider than the screen.
+8. **The menu.** In any scenario tap the three dots: the pop-up sits under the button and stays inside the screen at 360 px; Escape (a desktop) or a tap outside closes it.
+9. **Reduced motion.** Turn on "reduce motion" in the phone or system settings and reload: the three dots stand still, everything else is the same.
+10. **Dark mode and contrast.** Switch the app theme: the bubble, the pill, the icons and the text keep a readable contrast; the dots are visible.
+11. **Marathi.** Tap `मराठी`: the new texts (Thinking…, Still working on it…, More options) show in Marathi; the language switch in the top bar is small and does not push the title off the screen.
+
+### 15b. On the real page
+
+Student chat page as in section 12 (real stream). Check: Send shows the dots at once, before any word; they go at the first word; Stop (the same spot as Send) stops the answer; a second quick tap on Send's place does not stop it; the thumbs under a finished answer and "Ask again" under a refused one are both tappable; History opens beside the chat on a wide window (at least 1024 px) and replaces it on a narrower one; Delete chat is in the menu and asks first; the counter next to the question box appears only after about 400 characters. With a screen reader: "Thinking…" is read once after Send and nothing is read while the words arrive.
+
+### 15c. What to send back
+
+For each check: pass or fail, the phone and browser, and for a fail a screenshot. Most likely to be wrong: the menu pop-up near the screen edge, the top bar when a title is long and the language switch is on, the dots (animation and contrast), and Jump to latest overlapping the question box.

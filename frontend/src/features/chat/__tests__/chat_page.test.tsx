@@ -281,7 +281,10 @@ describe("sending is a seam: the controller", () => {
     await waitFor(() => expect(fake.sent).toEqual(["first"]));
     await userEvent.type(box, "second{Enter}");
     expect(fake.sent).toEqual(["first"]);
-    expect((screen.getByRole("button", { name: en["composer.send"] }) as HTMLButtonElement).disabled).toBe(true);
+    // Step 6b-13 (changed): the round Stop button takes the place of Send while a turn runs, so Send is not on screen at all
+    // (it used to be on screen and disabled).
+    expect(screen.queryByRole("button", { name: en["composer.send"] })).toBeNull();
+    expect(screen.getByRole("button", { name: en["composer.stop"] })).toBeTruthy();
   });
 });
 
@@ -308,7 +311,8 @@ describe("status for screen readers", () => {
 
     const t0 = turnState({ phase: "streaming", text: "Hel" });
     act(() => fake.set({ state: t0, turns: [{ id: "t", question: "Q?", turn: t0 }] }));
-    expect(status.textContent).toBe(en["status.working"]);
+    // Step 6b-13 (changed): the running line is "Thinking…" (status.thinking) from Send to the end; status.working is gone.
+    expect(status.textContent).toBe(en["status.thinking"]);
     const writes: string[] = [];
     const observer = new MutationObserver(() => writes.push(status.textContent ?? ""));
     observer.observe(status, { childList: true, subtree: true, characterData: true });

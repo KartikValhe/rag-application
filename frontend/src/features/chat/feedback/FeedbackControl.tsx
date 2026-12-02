@@ -17,8 +17,9 @@ export interface FeedbackControlProps {
   initial: FeedbackItem | null;
 }
 
+// A small icon button: a 44 px target around a 16 px icon, no border until it is pressed (step 6b-13). Always visible, never hover-only.
 const THUMB =
-  "inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-md border px-3 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary disabled:opacity-50";
+  "inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-full transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-primary disabled:opacity-50";
 
 // Thumbs up and down under a completed answer, with an optional comment (step 6b-10).
 //  - Two real buttons with aria-pressed. Pressing one only selects it; nothing is sent until "Send feedback".
@@ -78,10 +79,10 @@ export const FeedbackControl: React.FC<FeedbackControlProps> = ({ api, messageId
         aria-pressed={pressed}
         aria-label={t(kind === "up" ? "feedback.up" : "feedback.down")}
         disabled={locked}
-        className={cn(THUMB, pressed ? "border-primary bg-primary/10 text-primary" : "border-border text-text-muted hover:bg-surface-hover")}
+        className={cn(THUMB, pressed ? "bg-primary/10 text-primary" : "text-text-muted hover:bg-surface-hover hover:text-text")}
         onClick={() => choose(kind)}
       >
-        <Icon className="h-5 w-5" aria-hidden="true" />
+        <Icon className="h-4 w-4" aria-hidden="true" />
       </button>
     );
   };
@@ -94,7 +95,7 @@ export const FeedbackControl: React.FC<FeedbackControlProps> = ({ api, messageId
         {saved !== null && !editing ? (
           <>
             <p className="text-sm text-text-muted">{t("feedback.sent")}</p>
-            <Button type="button" variant="outline" className="min-h-[44px]" onClick={() => setEditing(true)}>
+            <Button type="button" variant="ghost" className="min-h-[44px]" onClick={() => setEditing(true)}>
               {t("feedback.change")}
             </Button>
           </>

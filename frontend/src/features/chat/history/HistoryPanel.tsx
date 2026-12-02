@@ -24,7 +24,7 @@ export interface HistoryPanelProps {
 
 const LINK_CLASS = "btn btn-outline min-h-[44px] inline-flex items-center justify-center";
 
-// The history of the student's chats (step 6b-10). On a wide screen it is a column beside the chat; on a narrow one it takes the whole
+// The history of the student's chats (step 6b-10). On a wide screen (lg, 1024 px and up, since 6b-13) it is a column beside the chat; on a narrow one it takes the whole
 // width and the chat area is hidden, with a visible Back control (so there is no overlay that fights the keyboard). It asks the
 // server only when it is shown. Newest first, one page at a time up to a fixed cap; loading, empty and error states; every error text
 // comes from the error table. Rows: ConversationRow.
@@ -84,7 +84,7 @@ export const HistoryPanel: React.FC<HistoryPanelProps> = ({ api, userId, busyCon
   }
 
   return (
-    <section data-testid="history-panel" aria-labelledby={headingId} className="flex min-h-0 w-full flex-1 flex-col md:w-80 md:flex-none md:shrink-0 md:border-r md:border-border">
+    <section data-testid="history-panel" aria-labelledby={headingId} className="flex min-h-0 w-full flex-1 flex-col lg:w-80 lg:flex-none lg:shrink-0 lg:border-r lg:border-border">
       <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 px-4 py-3">
         <h2 id={headingId} ref={headingRef} tabIndex={-1} className="text-base font-semibold text-text focus:outline-none">
           {t("history.title")}
@@ -93,7 +93,7 @@ export const HistoryPanel: React.FC<HistoryPanelProps> = ({ api, userId, busyCon
           <Link to={basePath} className={LINK_CLASS} onClick={onNewChat}>
             {t("chat.new")}
           </Link>
-          <Button type="button" variant="outline" className="min-h-[44px] md:hidden" onClick={onClose}>
+          <Button type="button" variant="outline" className="min-h-[44px] lg:hidden" onClick={onClose}>
             {t("history.back")}
           </Button>
         </div>

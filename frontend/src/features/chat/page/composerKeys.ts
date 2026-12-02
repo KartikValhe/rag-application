@@ -68,6 +68,14 @@ export function questionStatus(text: string): QuestionStatus {
   }
 }
 
+/**
+ * The character counter shows only when the text is at or above 80% of the limit, or over it (step 6b-13). Below that a number would
+ * only be noise. Integer arithmetic, so 400 of 500 is exactly on the line.
+ */
+export function showCounter(status: QuestionStatus): boolean {
+  return status.count * 5 >= status.limit * 4;
+}
+
 /** Send is possible only for a valid question, when sending is enabled, and not while a turn is running. */
 export function canSendQuestion(status: QuestionStatus, state: { busy: boolean; enabled: boolean }): boolean {
   return status.prepared !== null && state.enabled && !state.busy;

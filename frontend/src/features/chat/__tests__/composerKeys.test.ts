@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { decideEnter, questionStatus, canSendQuestion, type EnterKeyInfo } from "../page/composerKeys.ts";
+import { decideEnter, questionStatus, canSendQuestion, showCounter, type EnterKeyInfo } from "../page/composerKeys.ts";
 
 // Step 6b-6: the pure rules of the composer. The component only wires them to events.
 
@@ -80,4 +80,16 @@ test("send is allowed only for a valid question, when enabled, and not while a t
   assert.equal(canSendQuestion(questionStatus(""), { busy: false, enabled: true }), false, "empty");
   assert.equal(canSendQuestion(questionStatus("   "), { busy: false, enabled: true }), false, "blank");
   assert.equal(canSendQuestion(questionStatus("a".repeat(501)), { busy: false, enabled: true }), false, "too long");
+});
+
+// Step 6b-13: the character counter shows only when the text is at or above 80% of the limit, or over it.
+test("the counter is hidden below 80% of the limit and shown at 80% and above (and over the limit)", () => {
+  assert.equal(showCounter(questionStatus("")), false);
+  assert.equal(showCounter(questionStatus("hello")), false);
+  assert.equal(showCounter(questionStatus("a".repeat(399))), false, "399 of 500 is below 80%");
+  assert.equal(showCounter(questionStatus("a".repeat(400))), true, "400 of 500 is exactly 80%");
+  assert.equal(showCounter(questionStatus("a".repeat(500))), true);
+  assert.equal(showCounter(questionStatus("a".repeat(501))), true, "over the limit");
+  // The count is the cleaned one, so white space does not bring the counter in early.
+  assert.equal(showCounter(questionStatus(`${"a".repeat(100)}${" ".repeat(600)}b`)), false);
 });

@@ -8,11 +8,12 @@ import { useChatLabels } from "../i18n/useChatLabels";
 import AnswerRenderingLab from "./AnswerRenderingLab";
 import MathRenderingLab from "./MathRenderingLab";
 import HistoryLab from "./HistoryLab";
+import LayoutLab from "./LayoutLab";
 import LimitsLab from "./LimitsLab";
 import SourcesLab from "./SourcesLab";
 
 // DEVELOPMENT-ONLY render lab for the chat screens (route /dev/chat-lab, registered in App.tsx only when import.meta.env.DEV).
-// It never calls the backend. The "Answer rendering" section (6b-5b) shows the answer renderer on samples, pasted text and a stream; the "Maths" section (6b-5c) shows the maths renderer on the whole corpus; the "Sources" section (6b-8) shows the number chips and the sources panel; the "Limits" section (6b-9) shows fake countdowns and a poller you step by hand; the "History and feedback" section (6b-10) shows history rows, feedback controls and the confirmation dialog on fake data.
+// It never calls the backend. The "Answer rendering" section (6b-5b) shows the answer renderer on samples, pasted text and a stream; the "Maths" section (6b-5c) shows the maths renderer on the whole corpus; the "Sources" section (6b-8) shows the number chips and the sources panel; the "Limits" section (6b-9) shows fake countdowns and a poller you step by hand; the "History and feedback" section (6b-10) shows history rows, feedback controls and the confirmation dialog on fake data; the "Chat layout" section (6b-13) shows the new page layout on a fake controller.
 // The marker below is how the build test proves this page is not in a production build.
 const LAB_MARKER = "CHAT_RENDER_LAB_MARKER";
 
@@ -98,6 +99,8 @@ const ChatLabPage: React.FC = () => {
       <LimitsLab />
 
       <HistoryLab />
+
+      <LayoutLab />
 
       <Section title="The lang attribute of data (langAttr)">
         <ul className="space-y-1 text-sm">

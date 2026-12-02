@@ -73,7 +73,11 @@ describe("questions are plain text", () => {
   it("a hostile question makes no element and no attribute", () => {
     const hostile = '<img src=x onerror="alert(1)"> <script>alert(1)</script> [x](javascript:alert(1)) ![](https://evil.example/t.png) **bold**';
     const { container } = render(<MessageList turns={[view("1", hostile, "ok")]} />);
-    expect(container.querySelector("img, script, a, svg, iframe, strong")).toBeNull();
+    // Step 6b-13 (changed): the assistant now has its own small round icon (an svg inside [data-testid=assistant-icon]); that one svg is
+    // ours and is allowed. The question itself must still make no element at all: the bubble holds one text node and nothing else.
+    expect(container.querySelector("img, script, a, iframe, strong")).toBeNull();
+    expect(Array.from(container.querySelectorAll("svg")).filter((svg) => svg.closest('[data-testid="assistant-icon"]') === null)).toEqual([]);
+    expect(screen.getByTestId("student-bubble").children.length).toBe(0);
     expect(container.textContent).toContain(hostile);
     for (const el of Array.from(container.querySelectorAll("*"))) for (const attr of Array.from(el.attributes)) expect(attr.value).not.toContain("onerror");
   });

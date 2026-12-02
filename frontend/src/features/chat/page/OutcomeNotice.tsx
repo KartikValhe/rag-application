@@ -1,4 +1,5 @@
 import React from "react";
+import { cn } from "@/utils/cn";
 import { useChatLabels } from "../i18n/useChatLabels";
 import { noticeLabelKey, type NoticeKind } from "../turn/presentTurn";
 import type { ChatErrorInfo } from "../errors/chatErrors";
@@ -9,6 +10,21 @@ import type { WaitView } from "../controller/waitCountdown";
 
 // Two small plain-text lines of the chat (step 6b-7). Neither is a live region: the one polite status region of the page announces
 // them (once, never per token), so a screen reader is not told twice.
+
+/**
+ * An inline text button in the notice row under an answer ("Try again", "Ask again", step 6b-13). It is a real button in the normal flow
+ * of the message, never laid over anything, with a 44 px target. The caller gives the text (from the label table) and the handler.
+ */
+export const InlineAction: React.FC<React.ButtonHTMLAttributes<HTMLButtonElement>> = ({ className, type = "button", ...props }) => (
+  <button
+    type={type}
+    className={cn(
+      "inline-flex min-h-[44px] items-center rounded-md px-2 text-sm font-medium text-primary underline-offset-2 hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-primary disabled:cursor-not-allowed disabled:text-text-subtle disabled:no-underline",
+      className,
+    )}
+    {...props}
+  />
+);
 
 /** A line about the answer or about how the turn ended: "This answer was cut short.", "The answer stopped part-way. ...". */
 export const OutcomeNotice: React.FC<{ kind: NoticeKind }> = ({ kind }) => {

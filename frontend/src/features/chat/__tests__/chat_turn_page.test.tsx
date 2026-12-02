@@ -125,10 +125,12 @@ describe("a streamed answer", () => {
     const { rig } = await mount([hand.responder]);
     await ask("What is a prop?");
     expect(await screen.findByText("What is a prop?")).toBeTruthy();
-    expect(status().textContent).toBe(en["status.working"]);
+    // Step 6b-13 (changed): "Thinking…" replaces "Working on your answer…" as the one running line (announced at Send).
+    expect(status().textContent).toBe(en["status.thinking"]);
     expect(log().getAttribute("aria-busy")).toBe("true");
     expect(stopButton()).not.toBeNull();
-    expect((button(en["composer.send"]) as HTMLButtonElement).disabled).toBe(true);
+    // Step 6b-13 (changed): Stop is in the place of Send while the turn runs, so Send is gone (it used to be on screen and disabled).
+    expect(maybeButton(en["composer.send"])).toBeNull();
 
     await feed(hand, wire.meta() + wire.token("A prop is") + wire.token(" an input"));
     // 2 tokens arrived, but nothing is drawn before a frame.
@@ -430,7 +432,8 @@ describe("status for screen readers", () => {
     await Promise.resolve();
     observer.disconnect();
     expect(writes).toEqual([]);
-    expect(status().textContent).toBe(en["status.working"]);
+    // Step 6b-13 (changed): the same one running line, "Thinking…"; it is not rewritten when the first token arrives.
+    expect(status().textContent).toBe(en["status.thinking"]);
     await feed(hand, wire.done("answered"));
     await finishStream(rig);
     expect(status().textContent).toBe(en["status.ready"]);

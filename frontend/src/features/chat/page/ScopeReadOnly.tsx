@@ -8,21 +8,22 @@ export interface ScopeReadOnlyProps {
   subjectName: string | null;
 }
 
-// The class and subject of a chat as plain text, with no control (step 6b-6). Used when the picker is locked after the first
-// question, and for a stored chat that has no subject (the contract allows it; v1 never creates one): that shows the label
-// "All subjects" and cannot be changed.
+// The class and subject of a chat as a small read-only pill, "Class 10A · Mathematics" (steps 6b-6 and 6b-13). No control, nothing
+// to press. Used in the top bar once the conversation exists, and for a stored chat; a chat with no subject (the contract allows it;
+// v1 never creates one) shows the label "All subjects". The group is named "Class and subject"; the names are plain text, clipped
+// with an ellipsis when they are long (React escapes them).
 export const ScopeReadOnly: React.FC<ScopeReadOnlyProps> = ({ classTitle, subjectName }) => {
   const { t } = useChatLabels();
   return (
-    <div role="group" aria-label={t("aria.scope")} className="flex flex-wrap gap-x-6 gap-y-1 text-sm">
-      <p className="min-w-0">
-        <span className="text-text-muted">{t("scope.class.label")}: </span>
-        <span className="font-medium text-text [overflow-wrap:anywhere]">{classTitle}</span>
-      </p>
-      <p className="min-w-0">
-        <span className="text-text-muted">{t("scope.subject.label")}: </span>
-        <span className="font-medium text-text [overflow-wrap:anywhere]">{subjectName ?? t("scope.subject.all")}</span>
-      </p>
+    <div
+      role="group"
+      aria-label={t("aria.scope")}
+      data-testid="scope-pill"
+      className="inline-flex min-w-0 max-w-full items-center gap-1.5 rounded-full bg-surface-muted px-3 py-0.5 text-xs text-text-muted"
+    >
+      <span className="min-w-0 truncate font-medium text-text">{classTitle}</span>
+      <span aria-hidden="true"> · </span>
+      <span className="min-w-0 truncate">{subjectName ?? t("scope.subject.all")}</span>
     </div>
   );
 };

@@ -94,6 +94,22 @@ test("sources.open and sources.close are gone from the key list, the where-used 
   }
 });
 
+// Step 6b-13: status.working ("Working on your answer…") is replaced by status.thinking ("Thinking…"), the one running line of the status
+// region. The old key is gone from the key list, the notes and both tables, with its Marathi.
+test("status.working is gone and status.thinking, thinking.slow and menu.more are in both languages with notes", () => {
+  const key = "status.working";
+  assert.ok(!(LABEL_KEYS as string[]).includes(key), "still a key");
+  assert.ok(!Object.prototype.hasOwnProperty.call(LABEL_WHERE, key), "still in the where-used list");
+  assert.ok(!Object.prototype.hasOwnProperty.call(en, key), "still in en");
+  assert.ok(!Object.prototype.hasOwnProperty.call(mr, key), "still in mr");
+  for (const k of ["status.thinking", "thinking.slow", "menu.more"] as const) {
+    assert.ok(LABEL_WHERE[k].includes("6b-13"), `${k} note names its step`);
+    assert.ok(en[k].trim().length > 0 && mr[k].trim().length > 0 && en[k] !== mr[k], k);
+  }
+  assert.equal(en["status.thinking"], "Thinking…");
+  assert.equal(en["thinking.slow"], "Still working on it…");
+});
+
 test("the 6b-9 labels have where-used notes and both languages", () => {
   for (const key of ["limit.retry", "limit.retryMinutes", "limit.ready", "poll.working"] as const) {
     assert.ok(LABEL_WHERE[key].includes("6b-9"), `${key} note names its step`);

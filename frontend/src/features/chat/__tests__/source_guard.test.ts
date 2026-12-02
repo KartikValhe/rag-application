@@ -695,6 +695,12 @@ test("page/ and controller/ files are found, scanned with every rule, and pass",
     "session/chatSession.ts",
     "session/chatSessionCore.ts",
     "page/OutcomeNotice.tsx",
+    // Step 6b-13 (added): the new files of the page are scanned with the page rules too.
+    "page/ChatTopBar.tsx",
+    "page/MoreMenu.tsx",
+    "page/ThinkingIndicator.tsx",
+    "page/thinkingRules.ts",
+    "page/reducedMotion.ts",
     "stream/chatTurnBinding.ts",
     "turn/presentTurn.ts",
   ]) {

@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { Link, Navigate, useLocation } from "react-router-dom";
 import { AppShell } from "@/components/layout/AppShell";
+import { Trash2 } from "lucide-react";
 import { Alert } from "@/components/ui/Alert";
 import { Button } from "@/components/ui/Button";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
@@ -10,7 +11,6 @@ import { useAuth } from "@/features/auth/AuthContext";
 import { STUDENT_HOME_PATH, landingPath } from "@/features/auth/landing";
 import type { ChatRestApi } from "../api/chatApi";
 import { productionChatApi } from "../api/chatApiBinding";
-import { LanguageSwitch } from "../components/LanguageSwitch";
 import { DeleteDialog } from "../history/DeleteDialog";
 import { HistoryPanel } from "../history/HistoryPanel";
 import { isConversationId } from "../history/historyData";
@@ -19,11 +19,12 @@ import { useChatLabels } from "../i18n/useChatLabels";
 import type { ChatErrorInfo } from "../errors/chatErrors";
 import { noticeLabelKey } from "../turn/presentTurn";
 import { useChatTurnController, type ChatScope, type ChatTurnController } from "../controller/ChatTurnController";
+import type { Timers } from "../controller/time";
+import { ChatTopBar } from "./ChatTopBar";
 import { Composer } from "./Composer";
 import { MessageList } from "./MessageList";
-import { CountdownLine, PollingLine, TurnProblem, countdownLabel } from "./OutcomeNotice";
+import { CountdownLine, InlineAction, PollingLine, TurnProblem, countdownLabel } from "./OutcomeNotice";
 import { ScopePicker, type ScopeChange } from "./ScopePicker";
-import { ScopeReadOnly } from "./ScopeReadOnly";
 import { StateBlock } from "./StateBlock";
 import { chatBasePath, readPreselectedClass } from "./chatPaths";
 import { useScopeClasses } from "./useScopeClasses";
@@ -42,12 +43,17 @@ export interface ChatPageProps {
    * badge and the link back to the user's own start page differ. Default: false (the student chat).
    */
   preview?: boolean;
+  /** Step 6b-13: the timers of the 8-second line of the "thinking" state (the seam for tests). Default: the browser's. */
+  timers?: Timers;
 }
 
 const LINK_CLASS = "btn btn-outline min-h-[44px] inline-flex items-center justify-center";
 
-// The student chat page (step 6b-6), full height: the header and the class and subject picker on top, the message list in the
-// middle (the only part that scrolls), the question box at the bottom.
+// The student chat page (steps 6b-6 and 6b-13), full height: a slim top bar (History, the chat title, the scope pill, New chat and a
+// more menu), the message list in the middle in one centred column (the only part that scrolls), the question box at the bottom.
+// An empty chat shows a short heading and the class and subject selects in the middle; once the conversation exists the scope is a
+// read-only pill in the top bar. Everything that belongs to a message (thumbs, notices, errors, Try again, Ask again) is drawn inside
+// that message by the message list.
 //
 // States, in this order: loading (a skeleton); chat switched off for the organisation (503 chat_disabled, from the class query or
 // from the turn); an error of the class query (mapped text, "Try again"); the student is in no class; the chat itself.
@@ -58,7 +64,8 @@ const LINK_CLASS = "btn btn-outline min-h-[44px] inline-flex items-center justif
 // Every error is turned into a code and a fixed text by the chat error mapper before it reaches this component.
 // The controller's own turn state holds codes only. Nothing the student typed or received is stored, logged or put in the address.
 //
-// The turn (step 6b-7): while it runs, Stop sits beside Send and the message list is busy. When it ends, the controller says what
+// The turn (step 6b-7): while it runs, the round Stop button takes the place of Send (6b-13) and the message list is busy. From Send
+// until the first token the assistant position shows three dots; the status region says "Thinking…" once (6b-13). When it ends, the controller says what
 // to show (a notice, or an error text from the table) and which buttons are allowed: Try again (the same question with the same id,
 // only where it is safe) and Ask again (a new question with a new id). The one polite status region announces "working", "ready",
 // and the notice or error text of the end, never any answer text. After a button of the turn is pressed the focus goes to the
@@ -72,9 +79,10 @@ const LINK_CLASS = "btn btn-outline min-h-[44px] inline-flex items-center justif
 //    narrow one with a Back control. It asks the server only while it is shown.
 //  - "New chat" starts over. While an answer is being written it asks first (an alert dialog); the page is keyed by ChatRoute, so a
 //    new chat is a fresh page and the old stream is aborted when it is left.
-//  - "Delete chat" asks first, calls the server, and only after the server says yes removes the row, the cached data of that chat
-//    and, when it is the open chat, goes to /chat. It is not offered while that chat has a turn running.
-export const ChatPage: React.FC<ChatPageProps> = ({ useTurnController = useChatTurnController, touchInput, conversationId, api = productionChatApi, preview = false }) => {
+//  - "Delete chat" is the one item of the more menu in the top bar (6b-13). It asks first, calls the server, and only after the server
+//    says yes removes the row, the cached data of that chat and, when it is the open chat, goes to /chat. The item is there only for
+//    a chat that exists, and is off while that chat has a turn running.
+export const ChatPage: React.FC<ChatPageProps> = ({ useTurnController = useChatTurnController, touchInput, conversationId, api = productionChatApi, preview = false, timers }) => {
   const { t, errorText, turnErrorText } = useChatLabels();
   const { user } = useAuth();
   const userId = user?.id ?? null;
@@ -135,8 +143,10 @@ export const ChatPage: React.FC<ChatPageProps> = ({ useTurnController = useChatT
   // from the display at the START, which does not change while the countdown runs.
   const waitStatus =
     wait === null ? null : wait.phase === "counting" ? [problemText, countdownLabel(t, wait.startDisplay)].filter(Boolean).join(" ") : t("limit.ready");
+  // From Send until the answer ends: "Thinking…", announced once at Send and never written again while the answer streams (so a first
+  // token or a later token changes nothing in the region). The end writes the ready line or the notice.
   const statusText = running
-    ? t("status.working")
+    ? t("status.thinking")
     : polling
       ? t("poll.working")
       : waitStatus !== null
@@ -172,7 +182,8 @@ export const ChatPage: React.FC<ChatPageProps> = ({ useTurnController = useChatT
       setConfirmNew(true);
     }
   };
-  const deletable = !busyTurn && ((opened && validOpenId && stored.phase === "ready") || (!opened && controller.conversationId !== null));
+  // The chat exists on the server: Delete chat is in the menu (and off while a turn runs).
+  const deleteExists = (opened && validOpenId && stored.phase === "ready") || (!opened && controller.conversationId !== null);
   const newChatTexts = {
     title: t("chat.newConfirm.title"),
     message: t("chat.newConfirm.body"),
@@ -188,30 +199,30 @@ export const ChatPage: React.FC<ChatPageProps> = ({ useTurnController = useChatT
     </Link>
   );
 
-  // What sits under the messages in every chat: the problem of the last turn, its buttons, the status region and the question box.
+  // What belongs to the newest turn, drawn by the message list inside that message (step 6b-13): the problem of the turn, the countdown,
+  // the polling line and the inline Try again and Ask again buttons.
+  const tail =
+    turnInfo || showRetry || offers.askAgain || wait !== null || polling ? (
+      <>
+        {turnInfo ? <TurnProblem info={turnInfo} turnLanguage={turn.language} /> : null}
+        {wait !== null ? <CountdownLine wait={wait} /> : null}
+        {polling ? <PollingLine /> : null}
+        {showRetry || offers.askAgain ? (
+          <div className="flex flex-wrap items-center gap-x-1">
+            {showRetry ? (
+              <InlineAction disabled={counting} onClick={act(controller.retry)}>
+                {t("error.retry")}
+              </InlineAction>
+            ) : null}
+            {offers.askAgain ? <InlineAction onClick={act(controller.askAgain)}>{t("error.askAgain")}</InlineAction> : null}
+          </div>
+        ) : null}
+      </>
+    ) : null;
+
+  // What sits under the messages in every chat: the status region and the question box.
   const lower = (
     <>
-      {turnInfo || showRetry || offers.askAgain || wait !== null || polling ? (
-        <div className="shrink-0 space-y-2 px-4 pb-2">
-          {turnInfo ? <TurnProblem info={turnInfo} turnLanguage={turn.language} /> : null}
-          {wait !== null ? <CountdownLine wait={wait} /> : null}
-          {polling ? <PollingLine /> : null}
-          {showRetry || offers.askAgain ? (
-            <div className="flex flex-wrap gap-3">
-              {showRetry ? (
-                <Button type="button" variant="outline" className="min-h-[44px]" disabled={counting} onClick={act(controller.retry)}>
-                  {t("error.retry")}
-                </Button>
-              ) : null}
-              {offers.askAgain ? (
-                <Button type="button" variant="outline" className="min-h-[44px]" onClick={act(controller.askAgain)}>
-                  {t("error.askAgain")}
-                </Button>
-              ) : null}
-            </div>
-          ) : null}
-        </div>
-      ) : null}
       <div role="status" aria-live="polite" aria-label={t("aria.status")} className="sr-only">
         {statusText}
       </div>
@@ -226,13 +237,16 @@ export const ChatPage: React.FC<ChatPageProps> = ({ useTurnController = useChatT
       />
     </>
   );
-  const messages = (
+  const messages = (empty?: React.ReactNode) => (
     <MessageList
       turns={controller.turns}
       busy={running}
       feedbackApi={api}
       stored={opened ? stored : undefined}
       onLoadEarlier={controller.loadEarlier}
+      tail={tail}
+      thinkingTimers={timers}
+      empty={empty}
     />
   );
 
@@ -277,10 +291,7 @@ export const ChatPage: React.FC<ChatPageProps> = ({ useTurnController = useChatT
     } else {
       body = (
         <>
-          <div className="shrink-0 px-4 pb-2">
-            <ScopeReadOnly classTitle={detail.conversation.class.name} subjectName={detail.conversation.subject?.name ?? null} />
-          </div>
-          {messages}
+          {messages()}
           {lower}
         </>
       );
@@ -316,22 +327,33 @@ export const ChatPage: React.FC<ChatPageProps> = ({ useTurnController = useChatT
       />
     );
   } else {
+    // The skip link and the two selects. They show only while the scope can still be chosen: in the empty chat, and (rarely) after a
+    // first question whose conversation could not be created, so Try again may use another class (B142).
+    const scopeChoice = (
+      <div className="w-full space-y-2 text-left">
+        <a
+          href="#chat-composer"
+          className="sr-only min-h-[44px] items-center rounded-md bg-surface px-4 text-sm font-medium text-primary focus:not-sr-only focus:inline-flex focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+          onClick={(event) => {
+            event.preventDefault();
+            composerRef.current?.focus();
+          }}
+        >
+          {t("chat.skip")}
+        </a>
+        <ScopePicker classes={classes} classId={classId} subjectId={chosenSubject?.id ?? null} locked={locked} onChange={setPick} />
+      </div>
+    );
+    const emptyState = (
+      <div data-testid="chat-empty" className="flex w-full max-w-md flex-col items-center gap-6 text-center">
+        <h2 className="text-xl font-semibold text-text">{t("state.empty")}</h2>
+        {scopeChoice}
+      </div>
+    );
     body = (
       <>
-        <div className="shrink-0 space-y-2 px-4 pb-2">
-          <a
-            href="#chat-composer"
-            className="sr-only min-h-[44px] items-center rounded-md bg-surface px-4 text-sm font-medium text-primary focus:not-sr-only focus:inline-flex focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
-            onClick={(event) => {
-              event.preventDefault();
-              composerRef.current?.focus();
-            }}
-          >
-            {t("chat.skip")}
-          </a>
-          <ScopePicker classes={classes} classId={classId} subjectId={chosenSubject?.id ?? null} locked={locked} onChange={setPick} />
-        </div>
-        {messages}
+        {controller.turns.length > 0 && !locked ? <div className="mx-auto w-full max-w-3xl shrink-0 px-3 pt-3 sm:px-4">{scopeChoice}</div> : null}
+        {messages(emptyState)}
         {lower}
       </>
     );
@@ -339,9 +361,30 @@ export const ChatPage: React.FC<ChatPageProps> = ({ useTurnController = useChatT
 
   if (leave) return <Navigate to={basePath} replace />;
 
+  // The class and subject as a read-only pill in the top bar: of the opened chat (from its detail), or of the new chat once the scope is
+  // fixed. Nothing before that (the selects are shown instead).
+  const pill =
+    opened && !notFound && openError === null && detail.conversation !== undefined
+      ? { classTitle: detail.conversation.class.name, subjectName: detail.conversation.subject?.name ?? null }
+      : !opened && locked && chosenClass !== null
+        ? { classTitle: chosenClass.name, subjectName: chosenSubject?.name ?? null }
+        : null;
+  const menuItems =
+    deleteExists && currentId !== null
+      ? [
+          {
+            id: "delete",
+            label: t("delete.action"),
+            icon: <Trash2 className="h-4 w-4" aria-hidden="true" />,
+            disabled: busyTurn,
+            onSelect: () => deleteFlow.ask(currentId),
+          },
+        ]
+      : [];
+
   return (
     <AppShell fullHeight>
-      <div className={cn("mx-auto flex min-h-0 w-full flex-1 flex-col md:flex-row", historyOpen ? "max-w-5xl" : "max-w-3xl")}>
+      <div className="flex min-h-0 w-full flex-1 flex-col lg:flex-row">
         {historyOpen ? (
           <HistoryPanel
             api={api}
@@ -353,41 +396,18 @@ export const ChatPage: React.FC<ChatPageProps> = ({ useTurnController = useChatT
             basePath={basePath}
           />
         ) : null}
-        <div data-testid="chat-area" className={cn("min-h-0 min-w-0 flex-1 flex-col", historyOpen ? "hidden md:flex" : "flex")}>
-          <div data-testid="chat-header" className="shrink-0 px-4 pb-2 pt-3">
-            <div className="flex items-center justify-between gap-3">
-              <h1 className="min-w-0 text-lg font-semibold text-text [overflow-wrap:anywhere]">{t(preview ? "preview.title" : "chat.title")}</h1>
-              <LanguageSwitch />
-            </div>
-            {preview ? (
-              // A fixed notice: no button, no close control. It stays for as long as the page is a preview.
-              <div data-testid="preview-badge" className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-text-muted">
-                <span className="inline-flex min-h-[24px] items-center rounded-full bg-primary px-3 text-xs font-semibold uppercase text-primary-foreground">
-                  {t("preview.badge")}
-                </span>
-                <span className="min-w-0 [overflow-wrap:anywhere]">{t("preview.note")}</span>
-              </div>
-            ) : null}
-            {openTitle !== null ? (
-              // The stored title is untrusted text: one plain text node, clamped. Never an attribute, a tooltip, an address or the document title.
-              <p data-testid="chat-open-title" className="mt-2 line-clamp-2 text-sm font-medium text-text [overflow-wrap:anywhere]">
-                {openTitle}
-              </p>
-            ) : null}
-          </div>
-          <div className="flex shrink-0 flex-wrap gap-2 px-4 pb-2">
-            <Button type="button" variant="outline" className="min-h-[44px]" aria-expanded={historyOpen} onClick={() => setHistoryOpen((value) => !value)}>
-              {t("history.open")}
-            </Button>
-            <Link to={basePath} className={LINK_CLASS} onClick={onNewChat}>
-              {t("chat.new")}
-            </Link>
-            {deletable && currentId !== null ? (
-              <Button type="button" variant="outline" className="min-h-[44px]" onClick={() => deleteFlow.ask(currentId)}>
-                {t("delete.action")}
-              </Button>
-            ) : null}
-          </div>
+        <div data-testid="chat-area" className={cn("min-h-0 min-w-0 flex-1 flex-col", historyOpen ? "hidden lg:flex" : "flex")}>
+          <ChatTopBar
+            heading={t(preview ? "preview.title" : "chat.title")}
+            preview={preview}
+            openTitle={openTitle}
+            scope={pill}
+            historyOpen={historyOpen}
+            onToggleHistory={() => setHistoryOpen((value) => !value)}
+            newChatPath={basePath}
+            onNewChat={onNewChat}
+            menuItems={menuItems}
+          />
           {body}
         </div>
       </div>

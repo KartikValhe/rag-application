@@ -310,13 +310,19 @@ describe("New chat", () => {
 });
 
 describe("delete", () => {
-  const deleteButton = () => screen.getByRole("button", { name: en["delete.action"] });
+  // Step 6b-13 (changed): Delete chat used to be a button in a row of buttons under the title. It is now the one item of the more menu
+  // in the top bar, so every test opens the menu and presses the item. Everything after that press (the confirmation, the server
+  // call, what is removed) is unchanged.
+  const chooseDelete = async () => {
+    await userEvent.click(screen.getByRole("button", { name: en["menu.more"] }));
+    await userEvent.click(screen.getByRole("menuitem", { name: en["delete.action"] }));
+  };
   const dialog = () => screen.findByRole("alertdialog");
 
   it("needs a confirmation: pressing Delete sends nothing, and Cancel does nothing", async () => {
     const { api } = openChat();
     await screen.findByText("what is a prop");
-    await userEvent.click(deleteButton());
+    await chooseDelete();
     const d = await dialog();
     expect(within(d).getByText(en["delete.confirm.title"])).toBeTruthy();
     expect(api.calls.del).toEqual([]);
@@ -333,7 +339,7 @@ describe("delete", () => {
     const { client } = openChat({ api });
     await screen.findByText("what is a prop");
     expect(client.getQueryCache().find({ queryKey: chatKeys.conversation("user-1", CONV_1) })).toBeTruthy();
-    await userEvent.click(deleteButton());
+    await chooseDelete();
     await userEvent.click(within(await dialog()).getByRole("button", { name: en["delete.confirm.yes"] }));
     await waitFor(() => expect(api.calls.del).toEqual([CONV_1]));
     // The request is out, the server has not answered: nothing was removed yet.
@@ -357,7 +363,7 @@ describe("delete", () => {
     };
     openChat({ api });
     await screen.findByText("what is a prop");
-    await userEvent.click(deleteButton());
+    await chooseDelete();
     const d = await dialog();
     await userEvent.click(within(d).getByRole("button", { name: en["delete.confirm.yes"] }));
     expect(await within(d).findByText(CHAT_ERROR_TEXTS.internal_error.en)).toBeTruthy();
@@ -396,12 +402,19 @@ describe("delete", () => {
     const api = makeFakeRestApi({ conversations: [conversation(CONVERSATION_ID, { title: "this chat" }), conversation(CONV_2, { title: "another chat" })] });
     const { rig } = mountChat({ route: route(CONVERSATION_ID), api, messages: { [CONVERSATION_ID]: messagePage(PAIR) }, responders: [feed.responder] });
     await screen.findByText("what is a prop");
-    expect(deleteButton()).toBeTruthy();
+    await userEvent.click(screen.getByRole("button", { name: en["menu.more"] }));
+    expect((screen.getByRole("menuitem", { name: en["delete.action"] }) as HTMLButtonElement).disabled).toBe(false);
+    await userEvent.keyboard("{Escape}");
     await userEvent.type(box(), "one more question");
     await userEvent.keyboard("{Enter}");
     await waitFor(() => expect(rig.fetch.calls.length).toBe(1));
     act(() => feed.hand.body?.push(wire.meta()));
+    // Step 6b-13 (changed): the item of the menu is shown but off while the turn runs (it used to leave the page); no button of the
+    // page offers Delete chat any more.
     expect(screen.queryByRole("button", { name: en["delete.action"] })).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: en["menu.more"] }));
+    expect((screen.getByRole("menuitem", { name: en["delete.action"] }) as HTMLButtonElement).disabled).toBe(true);
+    await userEvent.keyboard("{Escape}");
     await userEvent.click(screen.getByRole("button", { name: en["history.open"] }));
     const rows = await screen.findAllByTestId("history-row");
     expect(within(rows[0]).queryByRole("button", { name: en["delete.action"] })).toBeNull();
@@ -423,7 +436,7 @@ describe("delete", () => {
     expect(mr["delete.confirm.body"].length).toBeGreaterThan(10);
     openChat();
     await screen.findByText("what is a prop");
-    await userEvent.click(deleteButton());
+    await chooseDelete();
     const d = await dialog();
     expect(d.textContent ?? "").not.toMatch(forbidden);
     await userEvent.click(within(d).getByRole("button", { name: en["delete.confirm.cancel"] }));

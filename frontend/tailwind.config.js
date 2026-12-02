@@ -74,6 +74,19 @@ export default {
       ringOffsetColor: {
         background: "var(--color-background)",
       },
+      // The three dots of the chat "thinking" state (step 6b-13). The only decorative animation of the chat page. Each name carries its
+      // own delay, so the dots take turns without an inline style. Used only as motion-safe:animate-thinking-dot*.
+      keyframes: {
+        "thinking-dot": {
+          "0%, 80%, 100%": { opacity: "0.35", transform: "translateY(0)" },
+          "40%": { opacity: "1", transform: "translateY(-0.25rem)" },
+        },
+      },
+      animation: {
+        "thinking-dot": "thinking-dot 1.2s ease-in-out infinite",
+        "thinking-dot-b": "thinking-dot 1.2s ease-in-out 0.15s infinite",
+        "thinking-dot-c": "thinking-dot 1.2s ease-in-out 0.3s infinite",
+      },
     },
   },
   plugins: [],

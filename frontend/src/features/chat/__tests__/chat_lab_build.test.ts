@@ -23,6 +23,8 @@ const LAB_ONLY_MARKERS: Array<[string, string]> = [
   ["src/features/chat/lab/LimitsLab.tsx", "LIMITS_LAB_MARKER"],
   // The history and feedback section (step 6b-10).
   ["src/features/chat/lab/HistoryLab.tsx", "HISTORY_LAB_MARKER"],
+  // The chat layout section (step 6b-13).
+  ["src/features/chat/lab/LayoutLab.tsx", "LAYOUT_LAB_MARKER"],
   ["src/features/chat/lab/sourceSamples.ts", "SOURCES_LAB_SAMPLES_MARKER"],
 ];
 const labFile = path.join(frontendDir, "src/features/chat/lab/ChatLabPage.tsx");

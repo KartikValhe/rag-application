@@ -1,6 +1,6 @@
 // Tests of the question box (step 6b-6): keys, IME, touch, counter, limits, double submit, no storage.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { Composer } from "../page/Composer";
 import { en } from "../i18n/en";
@@ -146,17 +146,31 @@ describe("double submit", () => {
 });
 
 describe("counter, limit and disabled states", () => {
-  it("shows {n} / 500 and updates while typing", async () => {
+  // Step 6b-13 (changed): the counter used to show from the first character ("0 / 500", "5 / 500"). It now shows only at 80% of the
+  // limit and above, so a short question has no number next to it. Once it shows, it reads and updates as before.
+  it("shows {n} / 500 from 80% of the limit (400) and updates while typing; it is not there below that", async () => {
     const { box } = setup();
-    expect(screen.getByText("0 / 500")).toBeTruthy();
+    expect(screen.queryByText(/\/ 500/)).toBeNull();
     await userEvent.type(box, "hello");
-    expect(screen.getByText("5 / 500")).toBeTruthy();
+    expect(screen.queryByText(/\/ 500/)).toBeNull();
+    fireEvent.change(box, { target: { value: "a".repeat(399) } });
+    expect(screen.queryByText(/\/ 500/)).toBeNull();
+    fireEvent.change(box, { target: { value: "a".repeat(400) } });
+    expect(screen.getByText("400 / 500")).toBeTruthy();
+    fireEvent.change(box, { target: { value: "a".repeat(450) } });
+    expect(screen.getByText("450 / 500")).toBeTruthy();
+    fireEvent.change(box, { target: { value: "a".repeat(300) } });
+    expect(screen.queryByText(/\/ 500/)).toBeNull();
   });
 
+  // Step 6b-13 (changed): the number is only on screen from 400, so the white-space check is made around that line: 398 letters plus a
+  // lot of white space count as 400 and bring the counter in; the raw length (over 500) does not matter.
   it("white space counts the way the server cleans it", async () => {
     const { box } = setup();
-    await userEvent.type(box, "  a     b  ");
-    expect(screen.getByText("3 / 500")).toBeTruthy();
+    fireEvent.change(box, { target: { value: `  ${"a".repeat(398)}     b  ` } });
+    expect(screen.getByText("400 / 500")).toBeTruthy();
+    fireEvent.change(box, { target: { value: `  ${"a".repeat(100)}${" ".repeat(600)}b  ` } });
+    expect(screen.queryByText(/\/ 500/)).toBeNull();
   });
 
   it("Send is off for an empty or blank question", async () => {
@@ -194,12 +208,22 @@ describe("counter, limit and disabled states", () => {
     expect(text).toContain("501 / 500");
   });
 
-  it("a running turn turns Send off and Enter sends nothing, and the draft stays", async () => {
-    const { onSend, box, send } = setup({ busy: true });
+  // Step 6b-13 (changed): while a turn runs the Send button is no longer on screen (the round Stop button is in its place), so the
+  // check is that Send is gone and Enter still sends nothing. The draft stays, as before.
+  it("a running turn takes Send away and Enter sends nothing, and the draft stays", async () => {
+    const { onSend, box } = setup({ busy: true, onStop: vi.fn() });
     await userEvent.type(box, "next question{Enter}");
     expect(onSend).not.toHaveBeenCalled();
-    expect(send().disabled).toBe(true);
+    expect(screen.queryByRole("button", { name: en["composer.send"] })).toBeNull();
     expect(box.value).toBe("next question");
+  });
+
+  // Step 6b-13 (new): without a Stop handler (nothing can be stopped) a running turn keeps a disabled Send, so the box is never left
+  // with no button.
+  it("a running turn with no Stop handler keeps a disabled Send", async () => {
+    const { box, send } = setup({ busy: true });
+    await userEvent.type(box, "next{Enter}");
+    expect(send().disabled).toBe(true);
   });
 
   it("not enabled (no class and subject yet, or sending not connected) turns Send off", async () => {
@@ -212,6 +236,7 @@ describe("counter, limit and disabled states", () => {
   it("Send and the box are at least 44 px high", () => {
     const { box, send } = setup();
     expect(send().className).toMatch(/min-h-\[44px\]/);
+    expect(send().className).toMatch(/min-w-\[44px\]/);
     expect(box.className).toMatch(/min-h-\[44px\]/);
   });
 });
@@ -263,5 +288,100 @@ describe("drafts live in React state only", () => {
     const { box } = setup();
     await userEvent.type(box, "SENTINEL-DRAFT-TEXT");
     for (const el of Array.from(document.querySelectorAll("*"))) for (const attr of Array.from(el.attributes)) expect(attr.value).not.toContain("SENTINEL-DRAFT");
+  });
+});
+
+// ---- Step 6b-13: the pill, the round icon buttons, Stop in the place of Send ----
+
+describe("the pill", () => {
+  it("is one rounded container that holds the box and the round icon Send button inside it, at the right", () => {
+    const { box, send } = setup();
+    const pill = screen.getByTestId("composer-pill");
+    expect(pill.className).toMatch(/\brounded-(3xl|full|\[)/);
+    expect(pill.className).toMatch(/\bborder\b/);
+    expect(pill.contains(box)).toBe(true);
+    expect(pill.contains(send())).toBe(true);
+    expect(box.compareDocumentPosition(send()) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    // The box does not draw a second frame inside the pill.
+    expect(box.className).toMatch(/\bborder-0\b|\bborder-transparent\b/);
+    expect(box.className).toMatch(/\bbg-transparent\b/);
+  });
+
+  it("Send is a round icon button: a text name, a hidden icon, no visible text", () => {
+    const { send } = setup();
+    expect(send().className).toMatch(/\brounded-full\b/);
+    expect(send().textContent?.trim()).toBe("");
+    expect(send().querySelector('svg[aria-hidden="true"]')).not.toBeNull();
+  });
+
+  it("the pill sits in a centred column of about 48rem, pinned at the bottom with the safe-area inset", () => {
+    setup();
+    const column = screen.getByTestId("composer-column");
+    expect(column.className).toMatch(/\bmax-w-3xl\b/);
+    expect(column.className).toMatch(/\bmx-auto\b/);
+    const form = column.closest("form") as HTMLElement;
+    expect(form.className).toMatch(/safe-area-inset-bottom/);
+    expect(form.className).toMatch(/\bshrink-0\b/);
+    expect(form.className).not.toMatch(/\b(absolute|fixed|sticky)\b/);
+  });
+});
+
+describe("Stop takes the place of Send", () => {
+  it("while a turn runs the same slot holds a round icon Stop button with the Stop name, and Send is gone; it swaps back at the end", () => {
+    const onStop = vi.fn();
+    const onSend = vi.fn();
+    const { rerender } = render(<Composer busy={false} sendEnabled onSend={onSend} onStop={onStop} touchInput={false} />);
+    const slot = screen.getByTestId("composer-action");
+    const sendButton = screen.getByRole("button", { name: en["composer.send"] });
+    expect(sendButton.parentElement).toBe(slot);
+    expect(Array.from(slot.children).indexOf(sendButton)).toBe(0);
+    rerender(<Composer busy sendEnabled onSend={onSend} onStop={onStop} touchInput={false} />);
+    expect(screen.queryByRole("button", { name: en["composer.send"] })).toBeNull();
+    const stop = screen.getByRole("button", { name: en["composer.stop"] });
+    expect(stop.parentElement).toBe(slot);
+    expect(Array.from(slot.children).indexOf(stop)).toBe(0);
+    expect(screen.getByTestId("composer-action")).toBe(slot);
+    expect(stop.className).toMatch(/\brounded-full\b/);
+    expect(stop.className).toMatch(/min-h-\[44px\]/);
+    expect(stop.className).toMatch(/min-w-\[44px\]/);
+    expect(stop.textContent?.trim()).toBe("");
+    expect(stop.querySelector('svg[aria-hidden="true"]')).not.toBeNull();
+    expect((stop as HTMLButtonElement).type).toBe("button");
+    // Exactly one button in the pill: the old separate Stop beside Send is gone.
+    expect(within(screen.getByTestId("composer-pill")).getAllByRole("button").length).toBe(1);
+    rerender(<Composer busy={false} sendEnabled onSend={onSend} onStop={onStop} touchInput={false} />);
+    expect(screen.queryByRole("button", { name: en["composer.stop"] })).toBeNull();
+    expect(screen.getByRole("button", { name: en["composer.send"] }).parentElement).toBe(slot);
+  });
+
+  it("pressing it, or Enter or Space on it, stops the turn", async () => {
+    const onStop = vi.fn();
+    render(<Composer busy sendEnabled onSend={vi.fn()} onStop={onStop} touchInput={false} />);
+    const stop = screen.getByRole("button", { name: en["composer.stop"] });
+    await userEvent.click(stop);
+    expect(onStop).toHaveBeenCalledTimes(1);
+    stop.focus();
+    await userEvent.keyboard("{Enter}");
+    await userEvent.keyboard(" ");
+    expect(onStop).toHaveBeenCalledTimes(3);
+  });
+
+  // The Stop button sits where Send was. The second click of a double click on Send would land on it, so a click that is the second of
+  // a double click (detail 2 or more) does not stop anything. A keyboard press (detail 0) and a single click (detail 1) do.
+  it("the second click of a double click on Send does not stop the turn it just started", () => {
+    const onStop = vi.fn();
+    render(<Composer busy sendEnabled onSend={vi.fn()} onStop={onStop} touchInput={false} />);
+    const stop = screen.getByRole("button", { name: en["composer.stop"] });
+    fireEvent.click(stop, { detail: 2 });
+    expect(onStop).not.toHaveBeenCalled();
+    fireEvent.click(stop, { detail: 1 });
+    expect(onStop).toHaveBeenCalledTimes(1);
+    fireEvent.click(stop, { detail: 0 });
+    expect(onStop).toHaveBeenCalledTimes(2);
+  });
+
+  it("is not shown when no turn runs", () => {
+    setup({ onStop: vi.fn() });
+    expect(screen.queryByRole("button", { name: en["composer.stop"] })).toBeNull();
   });
 });

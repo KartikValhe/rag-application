@@ -164,9 +164,12 @@ describe("the countdown on the page", () => {
     });
     expect(changes).toBeGreaterThan(0);
     observer.disconnect();
-    // The visible countdown line is outside every live region.
+    // The visible countdown line is outside every live region. Step 6b-13 (changed): it now sits inside the newest message, which is
+    // inside the message log; the log is aria-live="off", so it is still not a live region (and the old check is kept for the rest).
     const line = screen.getByTestId("limit-countdown");
-    expect(line.closest('[aria-live], [role="status"], [role="alert"], [role="log"]')).toBeNull();
+    expect(line.closest('[aria-live]:not([aria-live="off"]), [role="status"], [role="alert"]')).toBeNull();
+    expect(line.closest('[role="log"]')?.getAttribute("aria-live")).toBe("off");
+    expect(line.closest('[data-testid="message-item"]')).not.toBeNull();
   });
 
   it("a wait above 120 s shows 'a few minutes' and keeps the button disabled until the real time has passed", async () => {

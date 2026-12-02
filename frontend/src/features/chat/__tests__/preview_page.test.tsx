@@ -179,7 +179,9 @@ describe("history in the preview", () => {
       conversations: [conversation(uid(1), { title: "to delete" })],
       messages: { [uid(1)]: messagePage([question(uid(11)), answer(uid(12))]) },
     });
-    await userEvent.click(await screen.findByRole("button", { name: en["delete.action"] }));
+    // Step 6b-13 (changed): Delete chat is the item of the more menu in the top bar, not a button of the page.
+    await userEvent.click(await screen.findByRole("button", { name: en["menu.more"] }));
+    await userEvent.click(await screen.findByRole("menuitem", { name: en["delete.action"] }));
     await userEvent.click(await screen.findByRole("button", { name: en["delete.confirm.yes"] }));
     await waitFor(() => expect(api.calls.del).toEqual([uid(1)]));
     await waitFor(() => expect(LocationLog.paths[LocationLog.paths.length - 1]).toBe("/preview/chat"));

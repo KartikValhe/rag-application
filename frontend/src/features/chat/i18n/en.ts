@@ -99,8 +99,10 @@ export const en: LabelTable = {
   "chat.newConfirm.title": "Start a new chat?",
   "chat.newConfirm.body": "The answer being written will be stopped.",
   "chat.newConfirm.yes": "Start new chat",
-  "status.working": "Working on your answer…",
   "status.ready": "The answer is ready.",
   "message.you": "You",
+  "status.thinking": "Thinking…",
+  "thinking.slow": "Still working on it…",
+  "menu.more": "More options",
   "aria.scope": "Class and subject",
 };

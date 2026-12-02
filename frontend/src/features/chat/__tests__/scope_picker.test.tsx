@@ -101,10 +101,13 @@ describe("ScopeReadOnly (rows with no subject, from history in later steps)", ()
     expect(screen.getByText(mr["scope.subject.all"])).toBeTruthy();
   });
 
-  it("is labelled as a group with the field names, so a screen reader hears Class and Subject", () => {
+  // Step 6b-13 (changed): the read-only scope is now a small pill, "Class 10A \u00b7 Physics". The field names (Class, Subject) are no longer
+  // repeated inside it: the group is named "Class and subject" (aria.scope) and its text is the two names, in that order.
+  it("is a pill: a group named Class and subject, with the class and then the subject, and no field names repeated inside", () => {
     render(<ScopeReadOnly classTitle="Class 10A" subjectName="Physics" />);
     const group = screen.getByRole("group", { name: en["aria.scope"] });
-    expect(group.textContent).toContain(en["scope.class.label"]);
-    expect(group.textContent).toContain(en["scope.subject.label"]);
+    expect((group.textContent ?? "").replace(/\s+/g, " ").trim()).toBe("Class 10A \u00b7 Physics");
+    expect(group.getAttribute("data-testid")).toBe("scope-pill");
+    expect(group.textContent).not.toContain(en["scope.subject.label"]);
   });
 });
