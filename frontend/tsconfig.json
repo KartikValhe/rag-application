@@ -30,7 +30,8 @@
     }
   },
   "include": [
-    "src"
+    "src",
+    "dev-config/devServerSettings.ts"
   ],
   "references": [
     {

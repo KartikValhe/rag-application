@@ -1964,6 +1964,19 @@ History list, stored chats, New chat, delete and feedback, plus housekeeping. Fr
 
 **Limits.** No phone, browser or backend run: the checks are in `docs/dev-e2e-chat.md` section 14. Open questions are B154 to B162 and the retention decision (the dialog promises nothing).
 
+#### 6b-11 build record (2026-12-01, not committed)
+
+Dev server settings, the SSE proxy check and the frontend README. Frontend only; no backend change.
+
+- **How the app reaches the API in dev.** `src/api/client.ts` uses `VITE_API_URL` or the relative `/api/v1`; the stream client uses the same base. In dev `/api` goes through the Vite proxy to `http://localhost:8000` with `changeOrigin: false` (the backend sees the browser's Host, so the tenant comes from the subdomain). Vite 5.4 has no compression or buffering of its own on the proxy path.
+- **`frontend/dev-config/devServerSettings.ts`** (pure, no imports): `VITE_DEV_ALLOWED_HOSTS` (host names only, one optional leading dot with at least two labels, lower-cased, max 20 entries; bad entries ignored with one line that holds only entry numbers), `VITE_DEV_PROXY_TARGET` (http or https, localhost or a private address, origin only), and the stream rules of the proxy: an `Accept: text/event-stream` request is sent upstream with `Accept-Encoding: identity`, an event-stream answer gets `X-Accel-Buffering: no` and `setNoDelay`, `timeout` and `proxyTimeout` 120 000 ms. `vite.config.ts` only wires it (`loadEnv`, `buildDevServerSettings`, `createProxyOptions`). Defaults are unchanged. Name differs from the report (`VITE_PROXY_TARGET`): B165.
+- **`scripts/sse_check.ts` and `sse_check_lib.ts`**: reuse `runProbe`, `checkBaseUrl`, the proxy-variable and credential rules and the printer of `stream_probe_lib.ts`; one small change there: `checkBaseUrl(raw, remoteHost?)`, `runProbe({remoteHost})` allow one exact https host. Thresholds (`THRESHOLDS`): 5 token events minimum, 300 ms lump window, 1000 ms "late", 500 ms spread for a stream, longest gap at most 80 percent of the spread. Exit codes 0, 1, 2, 3 (buffered), 4 (inconclusive).
+- **Docs.** New `frontend/README.md` (128 lines); the stale student landing row of `README.md` fixed (B134) plus two pointers; `docs/dev-e2e-chat.md` phone steps use the variable in all three places. `test_list_guard` now also scans `scripts/__tests__` and `dev-config/__tests__`. B163 to B165.
+- **Tests.** 78 settings tests, 5 wiring tests (one starts a real Vite dev server with a slow event-stream origin), 46 check-script tests, 13 README tests. Written first and shown failing (module not found, README missing).
+- **Break and restore:** 45 mutations, all caught, SHA-256 identical before and after each (and for all files at the end).
+- **Checks** (from `frontend/`): `npm run lint` 0 errors (3 old warnings), `npm test` 1157 pass, `npm run test:components` 886 pass (1 skipped on purpose), `npm run typecheck` and `npm run build` clean.
+- **Not done:** no real proxy, phone or backend run (B163, B164).
+
 
 ---
 

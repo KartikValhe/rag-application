@@ -9,7 +9,8 @@ import { fileURLToPath } from "node:url";
 
 const currentDir = import.meta.dirname ?? path.dirname(fileURLToPath(import.meta.url));
 const frontendDir = path.resolve(currentDir, "../..");
-const srcDir = path.join(frontendDir, "src");
+// Folders that hold *.test.ts files: the app sources, the development scripts and the dev-server settings (step 6b-11).
+const testRoots = ["src", "scripts/__tests__", "dev-config/__tests__"].map((dir) => path.join(frontendDir, dir));
 
 export function listedTestFiles(testScript: string): string[] {
   return testScript
@@ -44,8 +45,9 @@ test("the guard itself: a file missing from the list is reported", () => {
 });
 
 test("every *.test.ts under src is in the npm test list", () => {
-  const onDisk = testFilesOnDisk(srcDir);
+  const onDisk = testRoots.flatMap((root) => (fs.existsSync(root) ? testFilesOnDisk(root) : []));
   assert.ok(onDisk.length > 20, "the scan must find the existing tests");
+  assert.ok(onDisk.some((f) => f.startsWith("scripts/__tests__/")) && onDisk.some((f) => f.startsWith("dev-config/__tests__/")), "the scan must reach the script and dev-config tests");
   assert.deepEqual(findUnlistedTests(onDisk, pkg.scripts.test), [], "add the file(s) to the test script in package.json");
 });
 

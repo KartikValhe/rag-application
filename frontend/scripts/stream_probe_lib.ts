@@ -52,8 +52,12 @@ export interface ProbeArgs {
 
 // ── guards ───────────────────────────────────────────────────────────────────────────────────────────
 
-/** Reasons are fixed texts. They never repeat the URL, because it could hold a secret. */
-export function checkBaseUrl(raw: string): { ok: true; origin: string } | Refusal {
+/**
+ * Reasons are fixed texts. They never repeat the URL, because it could hold a secret.
+ * `remoteHost` is for scripts/sse_check.ts only: when the owner has named one exact host (and confirmed it), that host may
+ * be used instead of this machine, but ONLY over https and only when the URL host (with its port) equals it.
+ */
+export function checkBaseUrl(raw: string, remoteHost?: string): { ok: true; origin: string } | Refusal {
   let url: URL;
   try {
     url = new URL(raw);
@@ -62,12 +66,16 @@ export function checkBaseUrl(raw: string): { ok: true; origin: string } | Refusa
   }
   if (url.protocol !== "http:" && url.protocol !== "https:") return { ok: false, reason: "--base-url must start with http:// or https://." };
   if (url.username !== "" || url.password !== "") return { ok: false, reason: "--base-url must not hold a user name or password." };
-  if (!LOCAL_HOSTS.has(url.hostname)) return { ok: false, reason: "--base-url must be an API on this machine (host localhost, 127.0.0.1 or ::1)." };
+  if (!LOCAL_HOSTS.has(url.hostname)) {
+    if (remoteHost === undefined) return { ok: false, reason: "--base-url must be an API on this machine (host localhost, 127.0.0.1 or ::1)." };
+    if (url.protocol !== "https:") return { ok: false, reason: "a --base-url that is not on this machine must use https://." };
+    if (url.host !== remoteHost) return { ok: false, reason: "--base-url does not match --allow-host exactly." };
+  }
   if (url.pathname !== "/" || url.search !== "" || url.hash !== "") return { ok: false, reason: "--base-url must be only a scheme, a host and a port." };
   return { ok: true, origin: url.origin };
 }
 
-export function parseProbeArgs(argv: string[]): { ok: true; args: ProbeArgs } | Refusal {
+export function parseProbeArgs(argv: string[], remoteHost?: string): { ok: true; args: ProbeArgs } | Refusal {
   let parsed;
   try {
     parsed = parseArgs({
@@ -91,7 +99,7 @@ export function parseProbeArgs(argv: string[]): { ok: true; args: ProbeArgs } | 
   const question = parsed.positionals.length === 1 ? parsed.positionals[0].trim() : "";
   if (parsed.positionals.length !== 1 || question === "") return { ok: false, reason: "give exactly one question, in quotes." };
 
-  const base = checkBaseUrl(parsed.values["base-url"] ?? DEFAULT_BASE_URL);
+  const base = checkBaseUrl(parsed.values["base-url"] ?? DEFAULT_BASE_URL, remoteHost);
   if (!base.ok) return base;
 
   const label = parsed.values.label ?? "stream";
@@ -245,6 +253,8 @@ export interface ProbeRunOptions {
   tmpDir: string;
   /** Lets the caller wire Ctrl-C to the abort of the running stream. */
   registerAbort?: (abort: () => void) => void;
+  /** Only for scripts/sse_check.ts, after its own checks and the owner's confirmation: the one exact host (with port) that may be used. */
+  remoteHost?: string;
 }
 
 class ProbeStop extends Error {}
@@ -322,7 +332,7 @@ export async function runProbe(o: ProbeRunOptions): Promise<number> {
     return 2;
   };
 
-  const parsed = parseProbeArgs(o.argv);
+  const parsed = parseProbeArgs(o.argv, o.remoteHost);
   if (!parsed.ok) return refuse(parsed.reason);
   const args = parsed.args;
 

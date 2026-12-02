@@ -105,6 +105,8 @@ npm install
 npm run dev
 ```
 
+What the frontend is, its commands and environment variables, the phone steps and the "SSE behind a proxy" checklist: [`frontend/README.md`](frontend/README.md).
+
 ### 5. Multi-Tenant Subdomain Testing (White-Label Theming)
 All modern browsers treat `*.localhost` as loopback addresses without requiring `/etc/hosts` changes:
 - **Tenant Acme:** Visit `http://acme.localhost:5173/login` &rarr; Automatically resolves `acme` tenant, displays custom Acme Academy colors, typography, logos, and copy.
@@ -144,7 +146,7 @@ All accounts are pre-seeded via `app.scripts.seed`:
 | :--- | :--- | :--- | :--- |
 | **Tenant Administrator** | `admin@acme.edu` | `Admin123!` | Full administrative access, custom roles, academic CRUD, rosters, teacher assignments, audit logs. Lands on `/admin`. |
 | **Teacher / Faculty** | `teacher@acme.edu` | `Teacher123!` | Scoped to assigned classes and subjects. Read-only class roster access. Lands on `/teacher/dashboard`. |
-| **Enrolled Student** | `student@acme.edu` | `Student123!` | Scoped strictly to enrolled cohort and subjects. Lands on `/student/dashboard`. |
+| **Enrolled Student** | `student@acme.edu` | `Student123!` | Scoped strictly to enrolled cohort and subjects. Lands on `/chat` (the Study Assistant). |
 
 ---
 
@@ -171,7 +173,7 @@ All accounts are pre-seeded via `app.scripts.seed`:
 When deploying to staging or production environments, observe the following mandatory operational requirements:
 
 1. **Reverse Proxy & Load Balancer Trust (`TRUST_PROXY`):**
-   - When deploying behind a reverse proxy, CDN, or load balancer (e.g. AWS ALB, Cloudflare, NGINX), set `TRUST_PROXY=true` in the environment so that client IP addresses are accurately extracted from `X-Forwarded-For`.
+   - When deploying behind a reverse proxy, CDN, or load balancer (e.g. AWS ALB, Cloudflare, NGINX), set `TRUST_PROXY=true` in the environment so that client IP addresses are accurately extracted from `X-Forwarded-For`. Chat answers are long event streams: the proxy must not buffer or compress them and needs a read timeout above 70 seconds (checklist and a check script in [`frontend/README.md`](frontend/README.md)).
    - In direct or local development setups, leave `TRUST_PROXY=false` (default) to avoid IP address spoofing in audit logs and throttle counters.
 
 2. **Host Header Preservation (Mandatory for Multi-Tenancy):**
