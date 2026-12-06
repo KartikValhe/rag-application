@@ -88,6 +88,8 @@ TEST_FILE_TIERS: dict[str, tuple[str, ...]] = {
     "test_llm_smoke_condense.py": ("fast", "security"),  # 6a-13a: condense probe through the real chat_condense builder and cleaner
     "test_eval_chat.py": ("fast", "security"),  # 6a-13a: eval_chat hard-case harness on a stub chain + FakeLLM (metrics, guard, resume)
     "test_eval_chat_data.py": ("fast",),  # 6a-13a: shape of the SAMPLE hard-case set (en/mr, B108 cases, injection, 【S1】)
+    "test_eval_corpus.py": ("fast", "security"),  # 6c-1: real-document eval, pure parts (db-name guard, labels, ranks, thresholds, call budget)
+    "test_eval_corpus_command.py": ("fast", "security"),  # 6c-1: the eval command refuses before any connection (no test db, no docs, dev db)
     "test_llm_tpm.py": ("db",),  # 6a-10b: the token-weighted TPM window on the test Redis: one atomic script, settle, expiry, oversize, forced overlap
     "test_llm_chain_tpm.py": ("db",),  # 6a-10b: the TPM window in the chain: weight, correction, refund, own limit per model, skip not wait, Redis down
     "test_llm_reasoning_effort.py": ("fast", "security"),  # 6a-15: effort settings, models.json capability, start-up policy, adapters (only Groq sends it), reasoning dropped, script lines

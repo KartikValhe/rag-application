@@ -1,0 +1,9 @@
+.\.venv\Scripts\Activate.ps1
+
+uvicorn app.main:app --port 8000
+
+
+docker compose ps -a --services
+
+
+python -m app.workers.ingest
