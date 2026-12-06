@@ -13,12 +13,13 @@ import {
   Button,
   Skeleton,
   EmptyState,
+  LoadFailed,
 } from "@/components/ui";
 import { academicApi } from "@/features/academic/api/academicApi";
 import { School, ArrowRight, Users, GraduationCap } from "lucide-react";
 
 export const TeacherClassesPage: React.FC = () => {
-  const { data: classes = [], isLoading } = useQuery({
+  const { data: classes = [], isLoading, isError, refetch } = useQuery({
     queryKey: ["myTeacherClasses"],
     queryFn: () => academicApi.getMyClasses(),
   });
@@ -47,6 +48,8 @@ export const TeacherClassesPage: React.FC = () => {
             </div>
           ))}
         </div>
+      ) : isError ? (
+        <LoadFailed onRetry={() => void refetch()} />
       ) : classes.length === 0 ? (
         <div className="py-12 bg-surface rounded-xl border border-border">
           <EmptyState

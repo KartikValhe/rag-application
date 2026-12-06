@@ -2,18 +2,25 @@
 // which says which role may open which page (fix 6b-6b: a saved link is followed only when the role may open it).
 //
 // Before 6b-6 this choice was written twice (LoginPage, PublicRoute) and was: admin to /admin, teacher to /teacher/dashboard,
-// everybody else to /student/dashboard. Only the student line changed: a student now lands on the chat page. Anybody who is not
-// admin, teacher or student (a user with no role) keeps the old fallback, because the chat page is for students only.
+// everybody else to /student/dashboard. Step 6b-6 sent a student to the chat page. Step 6b-15: a user who holds no role with a
+// portal (no role, or only an unknown one) is no longer sent to the student dashboard, where the 403 page met them. They land on
+// the neutral no-access page. This file is also the ONE source of "the portal of this user" (portalFor), which the 403 page uses
+// for its button, so the two can never name different places.
 
-import { canOpenPath, isAdminUser, isStudentRole, isTeacherRole, PREVIEW_CHAT_PATH } from "./routeAccess.ts";
+import { canOpenPath, isAdminUser, isStudentRole, isTeacherRole, NO_ACCESS_PATH, PREVIEW_CHAT_PATH } from "./routeAccess.ts";
 
+export { NO_ACCESS_PATH };
 export const STUDENT_CHAT_PATH = "/chat";
 /** The student's other main page. The chat page links to it, and it never redirects back to the chat page. */
 export const STUDENT_HOME_PATH = "/student/dashboard";
+/** The platform administrator's portal (a separate sign-in; it never goes through this file's saved-link rules). */
+export const PLATFORM_PORTAL_PATH = "/platform";
 
 export interface LandingUser {
   isAdmin?: boolean;
   roles?: string[];
+  /** True only for a platform administrator. Tenant sessions never carry it; kept so the one table covers all four portals. */
+  isPlatformAdmin?: boolean;
 }
 
 const isAdmin = isAdminUser;
@@ -24,17 +31,45 @@ export function isStudentOnly(user: LandingUser | null | undefined): boolean {
   return isStudentRole(user) && !isAdmin(user) && !isTeacher(user);
 }
 
-/** The default page of a signed-in user. Priority: admin, teacher, student, then the old fallback. */
+export type PortalKind = "platform" | "admin" | "teacher" | "student";
+
+export interface Portal {
+  kind: PortalKind;
+  path: string;
+  /** The text of a button that leads there. */
+  label: string;
+}
+
+const PORTALS: Readonly<Record<PortalKind, Portal>> = {
+  platform: { kind: "platform", path: PLATFORM_PORTAL_PATH, label: "Go to platform portal" },
+  admin: { kind: "admin", path: "/admin", label: "Go to admin portal" },
+  teacher: { kind: "teacher", path: "/teacher/dashboard", label: "Go to teacher portal" },
+  student: { kind: "student", path: STUDENT_CHAT_PATH, label: "Go to student portal" },
+};
+
+/** The portal a user belongs to, or null when they hold no role with a portal. Priority: platform, admin, teacher, student. */
+export function portalFor(user: LandingUser | null | undefined): Portal | null {
+  if (user?.isPlatformAdmin) return PORTALS.platform;
+  if (isAdmin(user)) return PORTALS.admin;
+  if (isTeacher(user)) return PORTALS.teacher;
+  if (isStudentRole(user)) return PORTALS.student;
+  return null;
+}
+
+/** The default page of a signed-in user: their portal, or the neutral no-access page when they have none. */
 export function landingPath(user: LandingUser | null | undefined): string {
-  if (isAdmin(user)) return "/admin";
-  if (isTeacher(user)) return "/teacher/dashboard";
-  if (isStudentOnly(user)) return STUDENT_CHAT_PATH;
-  return STUDENT_HOME_PATH;
+  return portalFor(user)?.path ?? NO_ACCESS_PATH;
+}
+
+/** The button of a 403 page: the user's own portal, or, with no role, the no-access page (never a portal they cannot open). */
+export function forbiddenBack(user: LandingUser | null | undefined): { path: string; label: string } {
+  const portal = portalFor(user);
+  return portal ? { path: portal.path, label: portal.label } : { path: NO_ACCESS_PATH, label: "Go to the start page" };
 }
 
 const MAX_LINK_CHARS = 2048;
 // Pages a saved link must never point to: signing in again from them would loop or make no sense.
-const NEVER_SAVED = ["/", "/login", "/register", "/forgot-password", "/reset-password", "/verify-email", "/accept-invitation", "/platform"];
+const NEVER_SAVED = ["/", "/login", "/register", "/forgot-password", "/reset-password", "/verify-email", "/accept-invitation", "/platform", NO_ACCESS_PATH];
 
 /**
  * A saved "where the user was heading" link (the router stores it as `state.from` when a guard sends a visitor to the login page).

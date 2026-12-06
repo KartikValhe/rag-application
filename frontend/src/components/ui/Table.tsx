@@ -3,6 +3,7 @@ import { ChevronDown, ChevronUp, ChevronsUpDown, ChevronLeft, ChevronRight, Luci
 import { cn } from "@/utils/cn";
 import { Skeleton } from "./Skeleton";
 import { EmptyState } from "./EmptyState";
+import { LoadFailed } from "./LoadFailed";
 
 export type SortDirection = "asc" | "desc";
 
@@ -28,6 +29,9 @@ export interface TableProps<T> {
   data: T[];
   keyExtractor: (item: T, index: number) => string;
   isLoading?: boolean;
+  /** The request failed (step 6b-15): the body shows the "could not load" state with Try again, never the empty state. */
+  isError?: boolean;
+  onRetry?: () => void;
   loadingRowCount?: number;
   emptyMessage?: string;
   emptyTitle?: string;
@@ -59,6 +63,8 @@ export function Table<T>({
   data,
   keyExtractor,
   isLoading = false,
+  isError = false,
+  onRetry,
   loadingRowCount = 5,
   emptyMessage,
   emptyTitle = "No records found",
@@ -161,6 +167,10 @@ export function Table<T>({
                     </div>
                   </div>
                 ))}
+              </div>
+            ) : isError ? (
+              <div className="px-4 py-10">
+                <LoadFailed onRetry={onRetry} />
               </div>
             ) : data.length === 0 ? (
               <div className="px-4 py-10 text-center">
@@ -304,6 +314,12 @@ export function Table<T>({
                     ))}
                   </tr>
                 ))
+              ) : isError ? (
+                <tr>
+                  <td colSpan={columns.length} className="px-4 py-12">
+                    <LoadFailed onRetry={onRetry} />
+                  </td>
+                </tr>
               ) : data.length === 0 ? (
                 <tr>
                   <td colSpan={columns.length} className="px-4 py-12 text-center">

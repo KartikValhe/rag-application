@@ -97,7 +97,7 @@ test("teacher, tenant admin and platform-style (no role) landings ignore a saved
   assert.equal(postLoginPath(teacher, loc("/student/dashboard")), "/teacher/dashboard");
   assert.equal(postLoginPath(tenantAdmin, loc("/admin/users")), "/admin");
   assert.equal(postLoginPath(tenantAdmin, loc("/teacher/dashboard")), "/admin");
-  assert.equal(postLoginPath(roleless, loc("/student/dashboard")), "/student/dashboard");
+  assert.equal(postLoginPath(roleless, loc("/student/dashboard")), "/no-access");
 });
 
 test("a student who is also a teacher or admin is not treated as a student (no saved link)", () => {

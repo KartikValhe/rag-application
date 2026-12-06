@@ -13,6 +13,7 @@ import * as AuthContextModule from "@/features/auth/AuthContext";
 import { LoginPage } from "@/features/auth/LoginPage";
 import { PublicRoute, StudentRoute, TeacherRoute, AdminRoute, ProtectedRoute } from "@/features/auth/guards";
 import { RootRedirect } from "@/features/auth/RootRedirect";
+import { NoAccessPage } from "@/features/auth/NoAccessPage";
 import { CONSOLE_METHODS } from "@/features/chat/__tests__/pageHarness";
 
 vi.mock("@/features/branding", () => ({
@@ -80,6 +81,7 @@ function Tree({ entries, index }: { entries: Array<string | { pathname: string; 
         <Route path="/teacher/dashboard" element={<TeacherRoute><div>TEACHER DASHBOARD</div></TeacherRoute>} />
         <Route path="/admin" element={<AdminRoute><div>ADMIN DASHBOARD</div></AdminRoute>} />
         <Route path="/dashboard" element={<ProtectedRoute><div>MEMBER DASHBOARD</div></ProtectedRoute>} />
+        <Route path="/no-access" element={<ProtectedRoute><NoAccessPage /></ProtectedRoute>} />
         <Route path="/before" element={<div>BEFORE PAGE</div>} />
       </Routes>
     </MemoryRouter>
@@ -159,7 +161,7 @@ describe("visiting the login page while signed in (PublicRoute)", () => {
     ["a student goes to the chat page", "student", "CHAT PAGE"],
     ["a teacher goes to the teacher dashboard", "teacher", "TEACHER DASHBOARD"],
     ["a tenant admin goes to the admin overview", "tenant_admin", "ADMIN DASHBOARD"],
-    ["a user with no role keeps the old fallback, the student dashboard (which then refuses them)", "none", "Student Access Required (403)"],
+    ["a user with no role goes to the neutral no-access page (6b-15), not to the student dashboard", "none", "No access yet"],
   ];
   for (const [name, role, text] of cases) {
     it(name, async () => {

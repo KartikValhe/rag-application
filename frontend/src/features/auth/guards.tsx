@@ -6,9 +6,21 @@ import { getPlatformToken } from "@/api/client";
 import { Spinner } from "@/components/ui";
 import { AppShell } from "@/components/layout/AppShell";
 import { ForbiddenState } from "@/components/layout/ForbiddenState";
-import { postLoginPath } from "./landing";
+import { forbiddenBack, postLoginPath } from "./landing";
 import { loginRedirectState } from "./loginRedirect";
 import { isAdminUser, isStudentOrAdminUser, isStudentRole, isTeacherOrAdminUser, isTeacherRole } from "./routeAccess";
+
+// The button of every 403 page is the user's OWN portal, or the no-access page for a user with no role (step 6b-15). It is never a
+// fixed portal: a student used to be offered the teacher portal.
+const ForbiddenPage: React.FC<{ title: string; description: string }> = ({ title, description }) => {
+  const { user } = useAuth();
+  const back = forbiddenBack(user);
+  return (
+    <AppShell>
+      <ForbiddenState title={title} description={description} backPath={back.path} backLabel={back.label} />
+    </AppShell>
+  );
+};
 
 export const ProtectedRoute: React.FC<{ children: React.ReactNode }> = ({
   children,
@@ -52,29 +64,14 @@ export const AdminRoute: React.FC<{
   }
 
   if (!isAdminUser(user)) {
-    const isTeacher = isTeacherRole(user);
     return (
-      <AppShell>
-        <ForbiddenState
-          title="Administrative Access Required (403)"
-          description="You do not have administrative permissions to view or manage this academic section."
-          backPath={isTeacher ? "/teacher/dashboard" : "/student/dashboard"}
-          backLabel={isTeacher ? "Return to Teacher Portal" : "Return to Student Portal"}
-        />
-      </AppShell>
+      <ForbiddenPage title="Administrative Access Required (403)" description="You do not have administrative permissions to view or manage this academic section." />
     );
   }
 
   if (permission && !can(permission)) {
     return (
-      <AppShell>
-        <ForbiddenState
-          title="Administrative Access Required (403)"
-          description="You do not have permission to view or manage this section."
-          backPath="/admin"
-          backLabel="Return to Admin Overview"
-        />
-      </AppShell>
+      <ForbiddenPage title="Administrative Access Required (403)" description="You do not have permission to view or manage this section." />
     );
   }
 
@@ -104,42 +101,20 @@ export const TeacherRoute: React.FC<{
   }
 
   if (teacherOnly && !isTeacherRole(user)) {
-    const isAdmin = isAdminUser(user);
     return (
-      <AppShell>
-        <ForbiddenState
-          title="Faculty Access Required (403)"
-          description="These settings are available to teachers only."
-          backPath={isAdmin ? "/admin" : "/student/dashboard"}
-          backLabel={isAdmin ? "Return to Admin Overview" : "Return to Student Portal"}
-        />
-      </AppShell>
+      <ForbiddenPage title="Faculty Access Required (403)" description="These settings are available to teachers only." />
     );
   }
 
   if (!isTeacherOrAdminUser(user)) {
     return (
-      <AppShell>
-        <ForbiddenState
-          title="Faculty Access Required (403)"
-          description="You do not have permission to access the teaching faculty portal."
-          backPath="/student/dashboard"
-          backLabel="Return to Student Portal"
-        />
-      </AppShell>
+      <ForbiddenPage title="Faculty Access Required (403)" description="You do not have permission to access the teaching faculty portal." />
     );
   }
 
   if (permission && !can(permission)) {
     return (
-      <AppShell>
-        <ForbiddenState
-          title="Faculty Access Required (403)"
-          description="You do not have permission to access this section."
-          backPath="/teacher/dashboard"
-          backLabel="Return to Teacher Portal"
-        />
-      </AppShell>
+      <ForbiddenPage title="Faculty Access Required (403)" description="You do not have permission to access this section." />
     );
   }
 
@@ -170,29 +145,14 @@ export const StudentRoute: React.FC<{
   }
 
   if (studentOnly && !isStudentRole(user)) {
-    const isAdmin = isAdminUser(user);
     return (
-      <AppShell>
-        <ForbiddenState
-          title="Student Access Required (403)"
-          description="The study assistant is available to students only."
-          backPath={isAdmin ? "/admin" : "/teacher/dashboard"}
-          backLabel={isAdmin ? "Return to Admin Overview" : "Return to Teacher Portal"}
-        />
-      </AppShell>
+      <ForbiddenPage title="Student Access Required (403)" description="The study assistant is available to students only." />
     );
   }
 
   if (!isStudentOrAdminUser(user)) {
     return (
-      <AppShell>
-        <ForbiddenState
-          title="Student Access Required (403)"
-          description="You do not have permission to access the student learning portal."
-          backPath="/teacher/dashboard"
-          backLabel="Return to Teacher Portal"
-        />
-      </AppShell>
+      <ForbiddenPage title="Student Access Required (403)" description="You do not have permission to access the student learning portal." />
     );
   }
 

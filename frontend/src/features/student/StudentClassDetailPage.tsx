@@ -10,6 +10,7 @@ import {
   CardDescription,
   CardContent,
   Skeleton,
+  LoadFailed,
 } from "@/components/ui";
 import { academicApi } from "@/features/academic/api/academicApi";
 import { BookOpen, MessageSquare, ArrowLeft, Sparkles } from "lucide-react";
@@ -18,7 +19,7 @@ import { chatPathForClass } from "@/features/chat/page/chatPaths";
 export const StudentClassDetailPage: React.FC = () => {
   const { classId } = useParams<{ classId: string }>();
 
-  const { data: classes = [], isLoading } = useQuery({
+  const { data: classes = [], isLoading, isError, refetch } = useQuery({
     queryKey: ["myEnrolledClasses"],
     queryFn: () => academicApi.getMyClasses(),
   });
@@ -33,6 +34,15 @@ export const StudentClassDetailPage: React.FC = () => {
             <Skeleton className="h-48 w-full" />
           </div>
         </div>
+      </AppShell>
+    );
+  }
+
+  // A failed request must not read as "this class does not exist" (step 6b-15).
+  if (isError) {
+    return (
+      <AppShell>
+        <LoadFailed onRetry={() => void refetch()} />
       </AppShell>
     );
   }

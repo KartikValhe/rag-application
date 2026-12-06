@@ -31,7 +31,7 @@ export const AuditLogPage: React.FC = () => {
   const activeFilterCount = [actionFilter, targetTypeFilter, fromDate, toDate].filter(Boolean).length;
 
   // Fetch Audit Logs
-  const { data, isLoading } = useQuery({
+  const { data, isLoading, isError, refetch } = useQuery({
     queryKey: ["auditLogs", page, actionFilter, targetTypeFilter, fromDate, toDate],
     queryFn: () =>
       auditApi.listLogs({
@@ -268,6 +268,8 @@ export const AuditLogPage: React.FC = () => {
                               data={data?.items || []}
                               keyExtractor={(l) => l.id}
                               isLoading={isLoading}
+                              isError={isError}
+                              onRetry={() => void refetch()}
                               emptyTitle="No Audit Logs Found"
                               emptyDescription="No administrative actions matching the selected filter criteria have been recorded yet."
                               pagination={{

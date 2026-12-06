@@ -52,7 +52,7 @@ export const AcademicPage: React.FC = () => {
   const [isConfirmDeleteSubjectOpen, setIsConfirmDeleteSubjectOpen] = useState(false);
 
   // Queries
-  const { data: classesData, isLoading: isClassesLoading } = useQuery({
+  const { data: classesData, isLoading: isClassesLoading, isError: isClassesError, refetch: refetchClasses } = useQuery({
     queryKey: ["academicClasses", classPage, classSearch],
     queryFn: () =>
       academicApi.listClasses({
@@ -62,7 +62,7 @@ export const AcademicPage: React.FC = () => {
       }),
   });
 
-  const { data: subjectsData, isLoading: isSubjectsLoading } = useQuery({
+  const { data: subjectsData, isLoading: isSubjectsLoading, isError: isSubjectsError, refetch: refetchSubjects } = useQuery({
     queryKey: ["academicSubjects", subjectPage, subjectSearch],
     queryFn: () =>
       academicApi.listSubjects({
@@ -354,6 +354,8 @@ export const AcademicPage: React.FC = () => {
               data={filteredClasses}
               keyExtractor={(c) => c.id}
               isLoading={isClassesLoading}
+              isError={isClassesError}
+              onRetry={() => void refetchClasses()}
               emptyTitle="No Classes Configured"
               emptyDescription="Define academic classes or student batches using 'Add Class'."
               pagination={{
@@ -386,6 +388,8 @@ export const AcademicPage: React.FC = () => {
               data={filteredSubjects}
               keyExtractor={(s) => s.id}
               isLoading={isSubjectsLoading}
+              isError={isSubjectsError}
+              onRetry={() => void refetchSubjects()}
               emptyTitle="No Subjects Registered"
               emptyDescription="Register educational courses or subjects using 'Add Subject'."
               pagination={{

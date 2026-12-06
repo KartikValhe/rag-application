@@ -11,6 +11,7 @@ import {
   Skeleton,
   Table,
   EmptyState,
+  LoadFailed,
 } from "@/components/ui";
 import { academicApi } from "@/features/academic/api/academicApi";
 import { enrollmentsApi } from "@/features/enrollments/api/enrollmentsApi";
@@ -27,7 +28,12 @@ export const TeacherClassDetailPage: React.FC = () => {
   const { classId } = useParams<{ classId: string }>();
 
   // Fetch teaching classes scoped to teacher
-  const { data: classes = [], isLoading: isLoadingClasses } = useQuery({
+  const {
+    data: classes = [],
+    isLoading: isLoadingClasses,
+    isError: isClassesError,
+    refetch: refetchClasses,
+  } = useQuery({
     queryKey: ["myTeacherClasses"],
     queryFn: () => academicApi.getMyClasses(),
   });
@@ -37,6 +43,8 @@ export const TeacherClassDetailPage: React.FC = () => {
     data: rosterData,
     isLoading: isLoadingRoster,
     isError: isRosterError,
+    error: rosterError,
+    refetch: refetchRoster,
   } = useQuery({
     queryKey: ["classRoster", classId],
     queryFn: () => enrollmentsApi.getClassRoster(classId || ""),
@@ -54,6 +62,15 @@ export const TeacherClassDetailPage: React.FC = () => {
             <Skeleton className="h-48 w-full" />
           </div>
         </div>
+      </AppShell>
+    );
+  }
+
+  // A failed request must not read as "this class is not assigned to you" (step 6b-15).
+  if (isClassesError) {
+    return (
+      <AppShell>
+        <LoadFailed onRetry={() => void refetchClasses()} />
       </AppShell>
     );
   }
@@ -76,6 +93,9 @@ export const TeacherClassDetailPage: React.FC = () => {
   }
 
   const students = rosterData?.items || [];
+  // Only a refusal means "the roster is not for you". Any other failure (server, network) is a failure and can be tried again.
+  const rosterStatus = (rosterError as { response?: { status?: number } } | null)?.response?.status;
+  const isRosterRestricted = isRosterError && (rosterStatus === 403 || rosterStatus === 404);
 
   return (
     <AppShell>
@@ -157,7 +177,9 @@ export const TeacherClassDetailPage: React.FC = () => {
               <Skeleton className="h-10 w-full" />
               <Skeleton className="h-10 w-full" />
             </div>
-          ) : isRosterError ? (
+          ) : isRosterError && !isRosterRestricted ? (
+            <LoadFailed onRetry={() => void refetchRoster()} />
+          ) : isRosterRestricted ? (
             <div className="p-6 rounded-xl border border-border bg-surface flex items-start gap-3">
               <div className="p-2 rounded-lg bg-surface-muted text-text-muted shrink-0 mt-0.5">
                 <Lock className="w-4 h-4" />

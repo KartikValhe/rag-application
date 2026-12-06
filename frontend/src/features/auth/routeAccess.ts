@@ -25,6 +25,11 @@ export function isStudentRole(user: MaybeUser): boolean {
   return Boolean(user?.roles?.includes("student"));
 }
 
+/** Does this user hold a role that has a portal (tenant admin, teacher or student)? A user with no role, or only an unknown one, does not (step 6b-15). */
+export function hasPortalRole(user: MaybeUser): boolean {
+  return isAdminUser(user) || isTeacherRole(user) || isStudentRole(user);
+}
+
 export function isTeacherOrAdminUser(user: MaybeUser): boolean {
   return isAdminUser(user) || isTeacherRole(user);
 }
@@ -32,6 +37,9 @@ export function isTeacherOrAdminUser(user: MaybeUser): boolean {
 export function isStudentOrAdminUser(user: MaybeUser): boolean {
   return isAdminUser(user) || isStudentRole(user);
 }
+
+/** The page of a signed-in user who holds no role with a portal (step 6b-15). */
+export const NO_ACCESS_PATH = "/no-access";
 
 /** The guard that protects a route: AdminRoute, TeacherRoute, TeacherRoute teacherOnly, StudentRoute, StudentRoute studentOnly, ProtectedRoute. */
 export type RouteGuard = "admin" | "teacher" | "teacherOnly" | "student" | "studentOnly" | "member";
@@ -63,6 +71,8 @@ export const ROUTE_ACCESS: ReadonlyArray<{ readonly path: string; readonly guard
   // The Settings page (6b-14), one address per portal. Each is open to its own role only, so a role never reaches another role's settings.
   { path: "/admin/settings", guard: "admin" },
   { path: "/dashboard", guard: "member" },
+  // The neutral page for a signed-in user with no role or an unknown role (6b-15). Open to every signed-in user, to nobody else.
+  { path: NO_ACCESS_PATH, guard: "member" },
   { path: "/teacher/dashboard", guard: "teacher" },
   { path: "/teacher/classes", guard: "teacher" },
   { path: "/teacher/classes/:classId", guard: "teacher" },

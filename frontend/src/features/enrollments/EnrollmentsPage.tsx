@@ -13,6 +13,8 @@ import {
   CardHeader,
   CardTitle,
   CardDescription,
+  Skeleton,
+  LoadFailed,
 } from "@/components/ui";
 import { enrollmentsApi, StudentRosterItem } from "./api/enrollmentsApi";
 import { academicApi } from "@/features/academic/api/academicApi";
@@ -33,7 +35,7 @@ export const EnrollmentsPage: React.FC = () => {
   const [isConfirmRemoveOpen, setIsConfirmRemoveOpen] = useState(false);
 
   // 1. Fetch available classes
-  const { data: classesData, isLoading: isClassesLoading } = useQuery({
+  const { data: classesData, isLoading: isClassesLoading, isError: isClassesError, refetch: refetchClasses } = useQuery({
     queryKey: ["academicClassesAll"],
     queryFn: () => academicApi.listClasses({ page: 1, page_size: 100 }),
   });
@@ -49,7 +51,7 @@ export const EnrollmentsPage: React.FC = () => {
   }, [classes, selectedClassId]);
 
   // 2. Fetch roster for active class
-  const { data: rosterData, isLoading: isRosterLoading } = useQuery({
+  const { data: rosterData, isLoading: isRosterLoading, isError: isRosterError, refetch: refetchRoster } = useQuery({
     queryKey: ["classRoster", currentClass?.id],
     queryFn: () => (currentClass ? enrollmentsApi.getClassRoster(currentClass.id) : null),
     enabled: Boolean(currentClass),
@@ -217,7 +219,7 @@ export const EnrollmentsPage: React.FC = () => {
           <div className="space-y-3">
             <div className="flex items-center justify-between">
               <h3 className="text-sm font-semibold text-text uppercase tracking-wider">
-                {currentClass.name} Roster ({enrolledStudents.length} Students)
+                {currentClass.name} Roster{rosterData ? ` (${enrolledStudents.length} Students)` : ""}
               </h3>
               <Badge variant="primary" size="sm" className="capitalize">
                 {currentClass.kind}
@@ -229,10 +231,21 @@ export const EnrollmentsPage: React.FC = () => {
               data={enrolledStudents}
               keyExtractor={(s) => s.user_id}
               isLoading={isRosterLoading}
+              isError={isRosterError}
+              onRetry={() => void refetchRoster()}
               emptyTitle="No Students Enrolled"
               emptyDescription={`Class ${currentClass.name} has no enrolled students yet. Use 'Enroll Student' or 'CSV Import' to add students.`}
             />
           </div>
+        ) : isClassesLoading ? (
+          // The class list is still coming: it is not "no classes" yet (step 6b-15).
+          <div aria-busy="true" className="space-y-3">
+            <Skeleton className="h-8 w-1/3" />
+            <Skeleton className="h-40 w-full" />
+            <span className="sr-only">Loading classes</span>
+          </div>
+        ) : isClassesError ? (
+          <LoadFailed onRetry={() => void refetchClasses()} />
         ) : (
           <div className="p-12 text-center rounded-xl border border-dashed border-border bg-surface text-text-muted">
             <Users className="w-10 h-10 mx-auto text-text-muted/60 mb-2" />

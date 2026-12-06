@@ -74,7 +74,7 @@ test("saved link: a student never keeps a link to a preview route; the chat page
 
 test("saved link: a platform admin or a roleless user never keeps a preview link", () => {
   assert.equal(postLoginPath(platformAdmin, loc("/preview/chat")), landingPath(platformAdmin));
-  assert.equal(postLoginPath(roleless, loc("/preview/chat")), "/student/dashboard");
+  assert.equal(postLoginPath(roleless, loc("/preview/chat")), "/no-access");
 });
 
 test("landing pages do not change for any role", () => {
@@ -82,8 +82,8 @@ test("landing pages do not change for any role", () => {
   assert.equal(landingPath(teacher), "/teacher/dashboard");
   assert.equal(landingPath(tenantAdmin), "/admin");
   assert.equal(landingPath({ isAdmin: false, roles: ["student", "teacher"] }), "/teacher/dashboard");
-  assert.equal(landingPath(roleless), "/student/dashboard");
-  assert.equal(landingPath(null), "/student/dashboard");
+  assert.equal(landingPath(roleless), "/no-access");
+  assert.equal(landingPath(null), "/no-access");
   assert.equal(postLoginPath(teacher, null), "/teacher/dashboard");
   assert.equal(postLoginPath(student, null), "/chat");
 });

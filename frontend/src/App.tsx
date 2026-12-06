@@ -21,6 +21,7 @@ import { ResetPasswordPage } from "@/features/auth/ResetPasswordPage";
 import { VerifyEmailPage } from "@/features/auth/VerifyEmailPage";
 import { AcceptInvitationPage } from "@/features/auth/AcceptInvitationPage";
 import { RootRedirect } from "@/features/auth/RootRedirect";
+import { NoAccessPage } from "@/features/auth/NoAccessPage";
 
 import { PlatformLoginPage } from "@/features/platform/PlatformLoginPage";
 import { PlatformDashboardPage } from "@/features/platform/PlatformDashboardPage";
@@ -253,6 +254,16 @@ export const App: React.FC = () => {
                     element={
                       <ProtectedRoute>
                         <DashboardPage />
+                      </ProtectedRoute>
+                    }
+                  />
+
+                  {/* The neutral page of an account with no role (6b-15): any signed-in user may open it, a user with a role is sent on */}
+                  <Route
+                    path="/no-access"
+                    element={
+                      <ProtectedRoute>
+                        <NoAccessPage />
                       </ProtectedRoute>
                     }
                   />

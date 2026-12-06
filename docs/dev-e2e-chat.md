@@ -553,3 +553,42 @@ Nothing here has been looked at on a phone. The tests check structure and class 
 ### 16c. What to send back
 
 For each check: pass or fail, the phone and browser, and for a fail a screenshot. Most likely to be wrong: the focus ring on the choices in dark mode, the 44 px height on a phone, the spoken status line on a real screen reader, the sidebar item in the collapsed sidebar.
+
+## 17. Honest empty states and the no-access page (step 6b-15)
+
+Run this with the dev servers and the demo accounts of the README. Do not run it against data you care about: step 4 and 5 need an account without a role and a student without a class, which you create in the admin screens.
+
+### 17a. A student with classes
+
+1. Sign in as a student who is in at least one class. You land on the chat page. While the class list loads you see grey bars, never "You are not in a class yet".
+2. The class and subject selects show your classes. Open `/student/classes`: every class is listed. Open one class: its subjects are listed.
+3. Stop the backend (or switch the browser to offline) and reload `/student/classes` and `/chat`. Both show "We could not load this" with a **Try again** button, not "No Enrolled Classes" and not "You are not in a class yet". Start the backend again and press **Try again**: the classes appear without a reload.
+
+### 17b. A student without any class
+
+1. In the admin screens create a student account, give it the student role and do not enrol it anywhere (Enrollments).
+2. Sign in as that student. The chat page says "You are not in a class yet" with one sentence and a link to the student workspace. The wording is calm: no red, no alert. `/student/classes` says "No Enrolled Classes".
+3. Enrol the student in a class (admin, Enrollments), then in the student's open tab press the browser's Back and Forward (or open the chat page again). The chat page must NOT show "You are not in a class yet" with the new class a moment later; it shows the grey bars and then the class.
+4. **If a student who IS in a class still sees "You are not in a class yet":** the frontend is not the cause (it only shows that text for a successful, empty answer from the server). In the admin screens check, for that exact account: Users, the account has the role `student` and NOT also `teacher` (a user with both roles is answered as a teacher and their enrolments are ignored, backlog B189); Enrollments, choose the class and look for the account in the roster (being invited or having a role is not an enrolment); and that you are looking at the same e-mail address (two accounts with similar addresses are two users).
+
+### 17c. An account with no role
+
+1. In the admin screens create or invite an account and do not give it a role (the admin list shows it as "Member"). Sign in as that account.
+2. You land on `/no-access`: a bare page with one heading, the sentence "Your account does not have access to a portal yet. Please ask your administrator to assign you a role." and one **Log out** button. No menu, no organisation name, no e-mail address, no role name, no promise about data.
+3. Type `/student/dashboard`, `/chat`, `/teacher/dashboard` and `/admin` in the address bar: each shows a 403 page whose only button is "Go to the start page" (to `/no-access`). No page says "Teacher Portal".
+4. Press **Log out**: you are on the login page. Sign in as a student: you land on the chat page, not on the no-access page.
+5. Give the account a role in the admin screens, then sign in again: it lands on that role's page. Open `/no-access` by hand: you are sent to your own page.
+
+### 17d. A teacher opening a student URL, an admin opening a teacher URL
+
+1. Sign in as a teacher and open `/chat`. A 403 page; its button says **Go to teacher portal** and leads to the teacher dashboard. Open `/admin`: the same button.
+2. Sign in as a tenant admin and open `/chat` and `/teacher/settings`. A 403 page; its button says **Go to admin portal** and leads to `/admin`.
+3. Sign in as a student and open `/teacher/dashboard` and `/admin`. A 403 page; its button says **Go to student portal** and leads to the chat page.
+
+### 17e. The other screens (spot check)
+
+With the backend stopped, open each of: Admin Users, Classes and Subjects, Teacher assignments, Audit log, Enrollments, Roles, Teacher My Classes, a teacher class, and the schedule pages. Each shows "We could not load this" and **Try again**, none shows its empty text ("No users found.", "No Classes Configured", "No Teacher Assignments", "No Audit Logs Found", "No Classes Available", "No lectures scheduled for today.").
+
+### 17f. What to send back
+
+For each check: pass or fail, and for a fail a screenshot. For 17b step 4 send what the admin screens show for that account (the roles of the user and whether the roster of the class lists them), without the e-mail address.

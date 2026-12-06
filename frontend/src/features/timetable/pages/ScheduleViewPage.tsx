@@ -12,6 +12,7 @@ import { Select } from "@/components/ui/Select";
 import { Badge } from "@/components/ui/Badge";
 import { Card, CardHeader, CardTitle, CardContent } from "@/components/ui/Card";
 import { Skeleton } from "@/components/ui/Skeleton";
+import { LoadFailed } from "@/components/ui/LoadFailed";
 import { getFriendlyError, parseApiError } from "@/api/errorMessages";
 import { usePermission } from "@/hooks/usePermission";
 import {
@@ -43,6 +44,8 @@ export const ScheduleViewPage: React.FC = () => {
   const [timetableData, setTimetableData] = useState<MyTimetableResponse | null>(null);
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
+  // Bumped by "Try again": the timetable is asked for again (step 6b-15).
+  const [reloadKey, setReloadKey] = useState(0);
 
   const todayIndex = getPythonWeekday();
 
@@ -82,7 +85,7 @@ export const ScheduleViewPage: React.FC = () => {
     return () => {
       isMounted = false;
     };
-  }, [selectedClassId]);
+  }, [selectedClassId, reloadKey]);
 
   // The typed contract has one shape: teachers use teaching_entries, everyone else the class entries
   const allEntries: TimetableEntryItem[] = useMemo(() => {
@@ -167,6 +170,11 @@ export const ScheduleViewPage: React.FC = () => {
               <Skeleton key={i} className="h-28 w-full rounded-lg" />
             ))}
           </div>
+        ) : error ? (
+          // A failed request is not a free day (step 6b-15): the weekly part below says what went wrong and offers Try again.
+          <div className="p-5 border border-dashed border-border rounded-lg bg-surface/40 text-center">
+            <p className="text-xs text-text-muted">Today&rsquo;s lectures are not available right now.</p>
+          </div>
         ) : todayEntries.length === 0 ? (
           <div className="p-5 border border-dashed border-border rounded-lg bg-surface/40 text-center">
             <CheckCircle2 className="w-6 h-6 text-success mx-auto mb-1.5 opacity-80" />
@@ -232,9 +240,7 @@ export const ScheduleViewPage: React.FC = () => {
         </div>
 
         {error ? (
-          <div className="p-6 text-center border border-border rounded-lg bg-surface space-y-2">
-            <p className="text-sm font-semibold text-danger">{error}</p>
-          </div>
+          <LoadFailed onRetry={() => setReloadKey((n) => n + 1)} />
         ) : (
           <WeeklyTimetableGrid
             entries={allEntries}

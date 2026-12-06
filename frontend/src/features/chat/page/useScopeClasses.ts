@@ -26,7 +26,10 @@ export function useScopeClasses(userId: string | null): ScopeClassesResult {
   return {
     classes: query.data,
     // Pending also covers a query that is waiting for a user id, so the page never shows "no classes" before it knows.
-    isLoading: query.isPending,
+    // Step 6b-15: an EMPTY list that is already being asked for again is not trusted either. It may be a stale answer from an earlier
+    // visit (the student was enrolled meanwhile), and showing it for a moment told a student who is in classes that they are in none.
+    // The empty text is shown only for an empty list that the server has just confirmed.
+    isLoading: query.isPending || (query.data !== undefined && query.data.length === 0 && query.isFetching),
     error,
     refetch: () => {
       void query.refetch();

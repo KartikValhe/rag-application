@@ -52,12 +52,12 @@ export const RolesPage: React.FC = () => {
     queryFn: () => rolesApi.listPermissions(),
   });
 
-  const { data: roles = [], isLoading: isRolesLoading } = useQuery({
+  const { data: roles = [], isLoading: isRolesLoading, isError: isRolesError, refetch: refetchRoles } = useQuery({
     queryKey: ["adminRoles"],
     queryFn: () => rolesApi.listRoles(),
   });
 
-  const { data: usersData, isLoading: isUsersLoading } = useQuery({
+  const { data: usersData, isLoading: isUsersLoading, isError: isUsersError, refetch: refetchUsers } = useQuery({
     queryKey: ["adminUsers"],
     queryFn: () => adminApi.listUsers({ limit: 100 }),
   });
@@ -317,6 +317,8 @@ export const RolesPage: React.FC = () => {
                               data={customRoles}
                               keyExtractor={(r) => r.id}
                               isLoading={isRolesLoading}
+                              isError={isRolesError}
+                              onRetry={() => void refetchRoles()}
                               emptyTitle="No Custom Roles"
                               emptyDescription="No custom roles have been created yet. Click 'Create Custom Role' to define one."
                             />
@@ -330,6 +332,8 @@ export const RolesPage: React.FC = () => {
                           data={usersData?.items || []}
                           keyExtractor={(u) => u.id}
                           isLoading={isUsersLoading}
+                          isError={isUsersError}
+                          onRetry={() => void refetchUsers()}
                           emptyTitle="No Members Found"
                           emptyDescription="No users are currently registered in this tenant workspace."
                         />

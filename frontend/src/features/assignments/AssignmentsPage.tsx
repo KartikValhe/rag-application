@@ -38,7 +38,7 @@ export const AssignmentsPage: React.FC = () => {
   const classes = classesData?.items || [];
 
   // 2. Fetch assignments list
-  const { data: assignmentsData, isLoading: isAssignmentsLoading } = useQuery({
+  const { data: assignmentsData, isLoading: isAssignmentsLoading, isError: isAssignmentsError, refetch: refetchAssignments } = useQuery({
     queryKey: ["teacherAssignments", page, classFilter],
     queryFn: () =>
       assignmentsApi.listAssignments({
@@ -213,6 +213,8 @@ export const AssignmentsPage: React.FC = () => {
           data={assignmentsData?.items || []}
           keyExtractor={(a) => a.id}
           isLoading={isAssignmentsLoading}
+          isError={isAssignmentsError}
+          onRetry={() => void refetchAssignments()}
           emptyTitle="No Teacher Assignments"
           emptyDescription="No instructors have been assigned to class-subject pairings yet. Click 'Assign Teacher' to create one."
           pagination={{

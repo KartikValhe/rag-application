@@ -2,6 +2,7 @@ import React, { useEffect, useState } from "react";
 import { Card, CardHeader, CardTitle, CardContent } from "@/components/ui/Card";
 import { Badge } from "@/components/ui/Badge";
 import { Skeleton } from "@/components/ui/Skeleton";
+import { Button } from "@/components/ui/Button";
 import { Select } from "@/components/ui/Select";
 import {
   timetableApi,
@@ -27,6 +28,8 @@ export const NextLectureCard: React.FC<NextLectureCardProps> = ({
   const [data, setData] = useState<NextLectureResponse | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  // Bumped by "Try again" (step 6b-15).
+  const [reloadKey, setReloadKey] = useState(0);
 
   // Load class list for admin picker
   useEffect(() => {
@@ -60,7 +63,7 @@ export const NextLectureCard: React.FC<NextLectureCardProps> = ({
     return () => {
       isMounted = false;
     };
-  }, [selectedClassId]);
+  }, [selectedClassId, reloadKey]);
 
   const renderLectureItem = (lecture: NextLectureItem, isCurrent: boolean) => (
     <div
@@ -163,9 +166,14 @@ export const NextLectureCard: React.FC<NextLectureCardProps> = ({
             <Skeleton className="h-24 w-full" />
           </div>
         ) : error ? (
-          <div className="p-4 rounded-lg bg-danger/10 border border-danger/20 text-xs text-danger flex items-center gap-2">
-            <AlertCircle className="w-4 h-4 shrink-0" />
-            <span>{error}</span>
+          <div role="alert" className="p-4 rounded-lg bg-surface-muted border border-border text-xs text-text-muted flex flex-wrap items-center justify-between gap-3">
+            <span className="flex items-center gap-2">
+              <AlertCircle className="w-4 h-4 shrink-0" aria-hidden="true" />
+              <span>We could not load your next lecture.</span>
+            </span>
+            <Button type="button" size="sm" variant="outline" className="min-h-[44px]" onClick={() => setReloadKey((n) => n + 1)}>
+              Try again
+            </Button>
           </div>
         ) : !data ? null : data.status === "no_published_timetable" ? (
           <div className="p-6 text-center border border-dashed border-border rounded-lg bg-surface/50 space-y-2">

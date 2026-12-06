@@ -61,7 +61,7 @@ test("a student may open student routes, the chat and the member dashboard, and 
   const student = { isAdmin: false, roles: ["student"] };
   for (const e of ROUTE_ACCESS) {
     const path = e.path.replace(/:\w+/g, "abc-123");
-    const expected = path.startsWith("/student/") || path === "/chat" || path.startsWith("/chat/") || path === "/dashboard";
+    const expected = path.startsWith("/student/") || path === "/chat" || path.startsWith("/chat/") || path === "/dashboard" || path === "/no-access";
     assert.equal(canOpenPath(student, path), expected, path);
   }
 });
@@ -121,6 +121,7 @@ test("pinned role semantics (not derived from the table itself)", () => {
     ["/chat", true, false, false, false],
     ["/chat/6f84fb23-8299-4628-a686-20fbb42514cd", true, false, false, false],
     ["/dashboard", true, true, true, true],
+    ["/no-access", true, true, true, true],
   ];
   for (const [path, s, t, a, n] of rows) {
     assert.equal(canOpenPath(student, path), s, `student ${path}`);

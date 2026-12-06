@@ -49,13 +49,13 @@ export const AdminDashboardPage: React.FC = () => {
   } | null>(null);
 
   // 1. Fetch Users
-  const { data: usersData, isLoading: isUsersLoading } = useQuery({
+  const { data: usersData, isLoading: isUsersLoading, isError: isUsersError, refetch: refetchUsers } = useQuery({
     queryKey: ["adminUsers"],
     queryFn: () => adminApi.listUsers({ limit: 100 }),
   });
 
   // 2. Fetch Pending Approvals
-  const { data: pendingData, isLoading: isPendingLoading } = useQuery({
+  const { data: pendingData, isLoading: isPendingLoading, isError: isPendingError, refetch: refetchPending } = useQuery({
     queryKey: ["pendingApprovals"],
     queryFn: () => adminApi.listPendingApprovals(),
   });
@@ -335,6 +335,8 @@ export const AdminDashboardPage: React.FC = () => {
               data={filteredUsers}
               keyExtractor={(u) => u.id}
               isLoading={isUsersLoading}
+              isError={isUsersError}
+              onRetry={() => void refetchUsers()}
               emptyMessage="No users found."
             />
           </div>
@@ -461,6 +463,8 @@ export const AdminDashboardPage: React.FC = () => {
               data={pendingData?.items || []}
               keyExtractor={(u) => u.id}
               isLoading={isPendingLoading}
+              isError={isPendingError}
+              onRetry={() => void refetchPending()}
               emptyMessage="No pending registrations at this time."
             />
           </div>

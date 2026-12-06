@@ -38,11 +38,11 @@ test("landing: priority is admin, then teacher, then student (a teacher who is a
   assert.equal(landingPath({ isAdmin: false, roles: ["student", "tenant_admin"] }), "/admin");
 });
 
-test("landing: a user with no role keeps the old fallback (the student dashboard), not the chat page", () => {
-  assert.equal(landingPath(roleless), "/student/dashboard");
-  assert.equal(landingPath({ isAdmin: false }), "/student/dashboard");
-  assert.equal(landingPath(null), "/student/dashboard");
-  assert.equal(landingPath(undefined), "/student/dashboard");
+test("landing (6b-15): a user with no role goes to the no-access page, not to the student dashboard or the chat page", () => {
+  assert.equal(landingPath(roleless), "/no-access");
+  assert.equal(landingPath({ isAdmin: false }), "/no-access");
+  assert.equal(landingPath(null), "/no-access");
+  assert.equal(landingPath(undefined), "/no-access");
 });
 
 test("isStudentOnly", () => {
@@ -106,5 +106,5 @@ test("after login: teachers and admins are not affected by a saved link (unchang
   const from = { pathname: "/student/classes/abc", search: "", hash: "" };
   assert.equal(postLoginPath(teacher, from), "/teacher/dashboard");
   assert.equal(postLoginPath(admin, from), "/admin");
-  assert.equal(postLoginPath(roleless, from), "/student/dashboard");
+  assert.equal(postLoginPath(roleless, from), "/no-access");
 });

@@ -158,7 +158,10 @@ export function renderChatPage(options: RenderOptions = {}) {
   LocationLog.paths = [];
   const roles = options.roles ?? ["student"];
   setUser(roles, options.userId ?? "user-1");
-  if (options.classes === "pending") {
+  if (typeof options.classes === "function") {
+    // Step 6b-15: a function answers every call itself (a list that changes between calls, a slow second call).
+    vi.spyOn(academicApi, "getMyClasses").mockImplementation(options.classes as never);
+  } else if (options.classes === "pending") {
     vi.spyOn(academicApi, "getMyClasses").mockReturnValue(new Promise(() => undefined) as never);
   } else if (options.classes instanceof Error || (options.classes && typeof options.classes === "object" && "__reject" in (options.classes as object))) {
     vi.spyOn(academicApi, "getMyClasses").mockRejectedValue((options.classes as { __reject: unknown }).__reject ?? options.classes);
