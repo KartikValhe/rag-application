@@ -1,7 +1,7 @@
 """
 app/scripts/eval_corpus.py
 ──────────────────────────
-Operator command (step 6c-1): measure retrieval and answer quality on the owner's two sample course documents
+Operator command (step 6c-1, prompt variants in 6c-2): measure retrieval and answer quality on the owner's two sample course documents
 (Java.docx, React.pptx) in a SCRATCH database that this command creates and drops. Development only. It changes no
 production code, setting or threshold: every number comes from the production code paths.
 
@@ -9,6 +9,7 @@ production code, setting or threshold: every number comes from the production co
     python -m app.scripts.eval_corpus retrieval --db-name rag_eval_6c1_test --out <dir> --questions <file.json>
     python -m app.scripts.eval_corpus answers   --db-name rag_eval_6c1_test --out <dir> --questions <file.json>
                                                 --ids a,b,c [--limit 12] [--spacing 25] [--yes] [--show-text]
+                                                [--prompt-variant v1|v2] [--max-calls 80]
     python -m app.scripts.eval_corpus drop      --db-name rag_eval_6c1_test
 
 The documents come from EVAL_DOCS_DIR (never copied into the repository). <dir> and the question file must be outside
@@ -31,6 +32,9 @@ What each step does
              settings from the environment and backend/.env: chain, reasoning effort, output cap). At least 25 s
              between questions, at most 80 provider calls, and it stops at the first auth failure or 429. Without
              --yes nothing is sent.
+             --prompt-variant (script only, never an environment variable or a request field) runs the questions with
+             the production prompt (v1, default) or with the draft in eval_prompt_variants.py (v2); v2 answers go
+             to answers_v2.jsonl so the v1 file is never overwritten. --max-calls lowers the provider-call cap.
   drop       drops the scratch database (marker checked) and the copy of the originals in <dir>/store.
 
 Safety
@@ -58,6 +62,7 @@ from pathlib import Path
 from typing import Any, Final
 
 from app.scripts import eval_corpus_pure as p
+from app.scripts import eval_prompt_variants
 
 CHILD_DB_ENV: Final = "EVAL_CORPUS_DB"
 DB_MARKER: Final = "eval_corpus scratch database (step 6c-1); safe to drop"
@@ -132,6 +137,9 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--limit", type=int, default=p.MAX_LLM_QUESTIONS, help="answers: at most this many questions (max 12)")
     parser.add_argument("--spacing", type=float, default=p.MIN_SPACING_S, help="answers: seconds between questions (min 25)")
     parser.add_argument("--yes", action="store_true", help="answers: really send the questions to the model")
+    parser.add_argument("--prompt-variant", default=eval_prompt_variants.DEFAULT_VARIANT, choices=eval_prompt_variants.VARIANTS,
+                        help="answers: the prompt to measure (v1 = production, v2 = the draft); chosen here only")
+    parser.add_argument("--max-calls", type=int, default=p.MAX_LLM_CALLS, help=f"answers: at most this many provider calls (max {p.MAX_LLM_CALLS})")
     parser.add_argument("--drop", action="store_true", help="retrieval/answers: drop the scratch database afterwards")
     return parser
 
@@ -166,6 +174,8 @@ def preflight(args: argparse.Namespace, env: Mapping[str, str]) -> Plan:
         raise Refused("--out is inside the repository; generated files must stay outside it")
     if args.command == "answers":
         problems = p.llm_plan_problems(args.limit, args.spacing)
+        if not 1 <= args.max_calls <= p.MAX_LLM_CALLS:
+            problems.append(f"--max-calls must be between 1 and {p.MAX_LLM_CALLS}")
         if problems:
             raise Refused("; ".join(problems))
     questions: Path | None = None
@@ -275,7 +285,8 @@ def _child(plan: Plan, phase: str, env: Mapping[str, str]) -> None:
     if a.show_text:
         cmd.append("--show-text")
     if phase == "answers":
-        cmd += ["--ids", a.ids, "--limit", str(a.limit), "--spacing", str(a.spacing)] + (["--yes"] if a.yes else [])
+        cmd += ["--ids", a.ids, "--limit", str(a.limit), "--spacing", str(a.spacing), "--prompt-variant", a.prompt_variant,
+                "--max-calls", str(a.max_calls)] + (["--yes"] if a.yes else [])
     _run(cmd, env)
 
 
@@ -805,63 +816,75 @@ async def phase_answers(args: argparse.Namespace) -> None:
         raise Refused("CHAT_RAG_ENABLED is off in the current settings; nothing to measure")
     check_llm_policy(settings)  # the app's own start-up check
     say(effort_line(settings))
+    say(f"prompt variant: {args.prompt_variant}")
     say(f"answer chain: {', '.join(settings.llm_answer_chain)}; CHAT_MAX_OUTPUT_TOKENS {settings.CHAT_MAX_OUTPUT_TOKENS}; "
         f"CHAT_CONTEXT_MAX_TOKENS {settings.CHAT_CONTEXT_MAX_TOKENS}; {len(chosen)} questions, {args.spacing:.0f} s apart")
     if not args.yes:
         say("nothing sent (pass --yes)")
         return
-    budget = p.CallBudget(max_calls=p.MAX_LLM_CALLS, min_spacing_s=args.spacing)
+    budget = p.CallBudget(max_calls=args.max_calls, min_spacing_s=args.spacing)
     rows: list[dict[str, Any]] = []
-    answers_path = out / "answers.jsonl"
-    async with _client() as client:
-        for q in chosen:
-            budget.check_can_call()
-            wait = budget.wait_before_next(now=time.monotonic())
-            if wait:
-                await asyncio.sleep(wait)
-            student = _headers(state, "student", is_admin=False)  # a fresh access token per question (they are short-lived)
-            r = await client.post("/api/v1/chat/conversations", headers=student, json={"class_id": state["class"], "subject_id": state["subject"]})
-            if r.status_code != 201:
-                reason = p.abort_reason(r.status_code, None, [])
-                raise Refused(f"conversation for {q.id} answered {r.status_code}" + (f" ({reason})" if reason else ""))
-            conv = r.json()["id"]
-            since = await _db_now()
-            started = time.monotonic()
-            async with client.stream("POST", f"/api/v1/chat/conversations/{conv}/messages", headers=student,
-                                     json={"content": q.question, "client_request_id": str(uuid.uuid4())}) as resp:
-                status = resp.status_code
-                if status == 200:
-                    result = await read_stream(resp.aiter_lines(), clock=time.monotonic, started=started)
-                else:
-                    await resp.aread()
-                    result = None
-            usage = await _usage_since(since)
-            budget.record(now=time.monotonic(), calls=len(usage))
-            budget.finished(now=time.monotonic())
-            text_ = result.text if result else ""
-            style = p.answer_style(text_)
-            row = {
-                "id": q.id, "doc": q.doc, "lang": q.lang, "question": q.question, "status": status,
-                "outcome": result.outcome if result else None, "error_code": result.error_code if result else None,
-                "replaced": result.replaced if result else None, "citations": len(result.citations) if result else 0,
-                "prompt_tokens": result.prompt_tokens if result else 0, "completion_tokens": result.completion_tokens if result else 0,
-                "visible_tokens_estimate": _estimate(text_), "words": style.words, "bullets": style.bullet_items,
-                "numbered": style.numbered_items, "code_blocks": style.code_blocks, "labels": style.label_count,
-                "calls": len(usage), "usage_outcomes": [u["outcome"] for u in usage], "total_ms": result.total_ms if result else None,
-                "text": text_,
-            }
-            rows.append(row)
-            with answers_path.open("a", encoding="utf-8") as fh:
-                fh.write(json.dumps(row, ensure_ascii=False) + "\n")
-            say(f"{q.id}: {row['outcome']} words {row['words']} list {'yes' if style.has_list else 'no'} "
-                f"cites {row['citations']} tokens {row['prompt_tokens']}+{row['completion_tokens']} "
-                f"(visible ~{row['visible_tokens_estimate']}) calls {row['calls']}")
-            if args.show_text:
-                say("    " + p.preview(text_))
-            reason = p.abort_reason(status, row["error_code"], row["usage_outcomes"])
-            if reason:
-                raise Refused(f"stopped after {q.id}: {reason}")
+    answers_path = out / answers_file_name(args.prompt_variant)
+    with eval_prompt_variants.applied(args.prompt_variant):
+        async with _client() as client:
+            for q in chosen:
+                budget.check_can_call()
+                wait = budget.wait_before_next(now=time.monotonic())
+                if wait:
+                    await asyncio.sleep(wait)
+                student = _headers(state, "student", is_admin=False)  # a fresh access token per question (they are short-lived)
+                r = await client.post("/api/v1/chat/conversations", headers=student, json={"class_id": state["class"], "subject_id": state["subject"]})
+                if r.status_code != 201:
+                    reason = p.abort_reason(r.status_code, None, [])
+                    raise Refused(f"conversation for {q.id} answered {r.status_code}" + (f" ({reason})" if reason else ""))
+                conv = r.json()["id"]
+                since = await _db_now()
+                started = time.monotonic()
+                async with client.stream("POST", f"/api/v1/chat/conversations/{conv}/messages", headers=student,
+                                         json={"content": q.question, "client_request_id": str(uuid.uuid4())}) as resp:
+                    status = resp.status_code
+                    if status == 200:
+                        result = await read_stream(resp.aiter_lines(), clock=time.monotonic, started=started)
+                    else:
+                        await resp.aread()
+                        result = None
+                usage = await _usage_since(since)
+                budget.record(now=time.monotonic(), calls=len(usage))
+                budget.finished(now=time.monotonic())
+                text_ = result.text if result else ""
+                style = p.answer_style(text_)
+                row = {
+                    "id": q.id, "doc": q.doc, "lang": q.lang, "question": q.question, "status": status,
+                    "outcome": result.outcome if result else None, "error_code": result.error_code if result else None,
+                    "replaced": result.replaced if result else None, "citations": len(result.citations) if result else 0,
+                    "prompt_tokens": result.prompt_tokens if result else 0, "completion_tokens": result.completion_tokens if result else 0,
+                    "visible_tokens_estimate": _estimate(text_), "words": style.words, "bullets": style.bullet_items,
+                    "numbered": style.numbered_items, "code_blocks": style.code_blocks, "labels": style.label_count,
+                    "calls": len(usage), "usage_outcomes": [u["outcome"] for u in usage], "total_ms": result.total_ms if result else None,
+                    "prompt_variant": args.prompt_variant,
+                    "distinct_labels": p.distinct_labels(text_), "format_violations": p.format_violations(text_),
+                    "uncited_sentences": p.uncited_sentences(text_), "mostly_devanagari": p.mostly_devanagari(text_),
+                    "cited": [{"label": c.label, "title": c.document_title, "page": c.page_start, "heading": c.heading_path,
+                               "snippet": c.snippet} for c in (result.citations if result else [])],
+                    "text": text_,
+                }
+                rows.append(row)
+                with answers_path.open("a", encoding="utf-8") as fh:
+                    fh.write(json.dumps(row, ensure_ascii=False) + "\n")
+                say(f"{q.id}: {row['outcome']} words {row['words']} list {'yes' if style.has_list else 'no'} "
+                    f"cites {row['citations']} tokens {row['prompt_tokens']}+{row['completion_tokens']} "
+                    f"(visible ~{row['visible_tokens_estimate']}) calls {row['calls']}")
+                if args.show_text:
+                    say("    " + p.preview(text_))
+                reason = p.abort_reason(status, row["error_code"], row["usage_outcomes"])
+                if reason:
+                    raise Refused(f"stopped after {q.id}: {reason}")
     say(f"provider calls used: {budget.used} of {budget.max_calls}; answers: {answers_path}")
+
+
+def answers_file_name(variant: str) -> str:
+    """v1 keeps the 6c-1 file name; every other variant has its own file."""
+    return "answers.jsonl" if variant == eval_prompt_variants.DEFAULT_VARIANT else f"answers_{variant}.jsonl"
 
 
 # ── entry point ─────────────────────────────────────────────────────────────────────────────────────

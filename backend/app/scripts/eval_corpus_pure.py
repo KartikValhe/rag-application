@@ -443,6 +443,140 @@ def answer_style(text: str) -> AnswerStyle:
     return AnswerStyle(len(words), bullets, numbered, fences // 2, labels)
 
 
+# ── answer scoring added in step 6c-2 ────────────────────────────────────────────────────────────────
+
+_LABEL_NUMBERS_RE: Final = re.compile(r"\d+")
+_LIST_MARKER_RE: Final = re.compile(r"^\s*(?:[-*\u2022]|\d+[.)])\s+")
+_SENTENCE_SPLIT_RE: Final = re.compile(r"(?<=[.!?\u0964])\s+(?!\[S\d)")  # a label right after a full stop stays with it
+_VERDICT_LINES: Final = frozenset({"ANSWERABLE", "NOT_IN_SOURCES"})
+_TERM_RE: Final = re.compile(r"\w+")
+TERM_MIN_CHARS: Final = 4
+_TABLE_ROW_RE: Final = re.compile(r"^\s*\|.*\|\s*$")
+_HEADING_RE: Final = re.compile(r"^\s{0,3}#{1,6}\s")
+_LINK_RE: Final = re.compile(r"\]\(|https?://|www\.", re.IGNORECASE)
+_IMAGE_RE: Final = re.compile(r"!\[")
+DEVANAGARI_MIN_SHARE: Final = 0.5
+
+
+def distinct_labels(text: str) -> list[str]:
+    """The citation labels of one answer, each once, in label order (S1, S2, ...)."""
+    found: set[int] = set()
+    for group in _LABEL_GROUP_RE.finditer(text):
+        found.update(int(n) for n in _LABEL_NUMBERS_RE.findall(group.group(0)))
+    return [f"S{n}" for n in sorted(found)]
+
+
+def _prose_lines(text: str) -> list[str]:
+    """The lines of an answer outside code blocks."""
+    out: list[str] = []
+    in_code = False
+    for line in text.splitlines():
+        if _FENCE_RE.match(line):
+            in_code = not in_code
+            continue
+        if not in_code:
+            out.append(line)
+    return out
+
+
+def uncited_sentences(text: str) -> list[str]:
+    """Every sentence or list item of the answer (outside code blocks, verdict line left out) that carries no citation
+    label. A label right after the full stop counts for the sentence before it."""
+    out: list[str] = []
+    for line in _prose_lines(text):
+        body = _LIST_MARKER_RE.sub("", line).strip()
+        if not body or body in _VERDICT_LINES:
+            continue
+        for sentence in _SENTENCE_SPLIT_RE.split(body):
+            sentence = sentence.strip()
+            if re.search(r"\w", _LABEL_GROUP_RE.sub("", sentence)) and not _LABEL_GROUP_RE.search(sentence):
+                out.append(sentence)
+    return out
+
+
+def terms_missing_from_sources(answer: str, sources: Sequence[str]) -> list[str]:
+    """Words of at least TERM_MIN_CHARS characters in the answer that appear in none of the given source texts (case
+    ignored, labels not counted), sorted. A hint for the manual groundedness read: a hit may be a harmless connecting
+    word, and a clean list does not prove a claim is supported."""
+    known = {t for s in sources for t in _TERM_RE.findall(_norm(s))}
+    words = _TERM_RE.findall(_norm(_LABEL_GROUP_RE.sub(" ", answer)))
+    return sorted({w for w in words if len(w) >= TERM_MIN_CHARS and w not in known})
+
+
+def format_violations(text: str) -> list[str]:
+    """What the interface does not render, found outside code blocks: table, heading, link, image."""
+    found: list[str] = []
+    for line in _prose_lines(text):
+        for kind, regex in (("table", _TABLE_ROW_RE), ("heading", _HEADING_RE), ("image", _IMAGE_RE), ("link", _LINK_RE)):
+            if regex.search(line) and kind not in found:
+                found.append(kind)
+    return found
+
+
+def mostly_devanagari(text: str) -> bool:
+    """At least half of the words (labels not counted) hold a Devanagari letter: the answer is in Marathi."""
+    words = [w for w in _LABEL_GROUP_RE.sub(" ", text).split() if re.search(r"\w", w)]
+    if not words:
+        return False
+    hits = sum(1 for w in words if any("\u0900" <= ch <= "\u097f" for ch in w))
+    return hits / len(words) >= DEVANAGARI_MIN_SHARE
+
+
+# ── the success criteria of step 6c-2 ────────────────────────────────────────────────────────────────
+
+MEDIAN_WORDS_MIN: Final = 120
+MEDIAN_WORDS_MAX: Final = 200
+COMPLETION_TOKENS_LIMIT: Final = 480  # 80% of the 600 cap; a row at 480 or more fails
+REFUSED_OUTCOMES: Final = ("not_found", "refused_by_model")
+BAD_OUTCOMES: Final = ("no_valid_citations", "truncated")
+
+
+@dataclass(frozen=True)
+class CriteriaResult:
+    failures: list[str]
+
+    @property
+    def adopt(self) -> bool:
+        return not self.failures
+
+
+def evaluate_criteria(
+    rows: Sequence[Mapping[str, Any]], *, refuse_rows: Sequence[Mapping[str, Any]], multi_source_ok: Mapping[str, bool]
+) -> CriteriaResult:
+    """The success criteria of the round that can be computed: `rows` are the answerable questions (keys: lang, outcome,
+    words, completion_tokens, unsupported = claims found unsupported by the manual read, marathi_ok when the answer is
+    Marathi), `refuse_rows` the must-refuse questions, `multi_source_ok` one entry per known incomplete case (True:
+    the answer now uses more than one source). The eval_chat check is not here: it is a separate run."""
+    failures: list[str] = []
+    english = [int(r["words"]) for r in rows if r["lang"] == "en" and r["outcome"] == "answered"]
+    if not english:
+        failures.append("median words: no answered English question")
+    else:
+        median = statistics.median(english)
+        if not MEDIAN_WORDS_MIN <= median <= MEDIAN_WORDS_MAX:
+            failures.append(f"median words {median:g} is outside {MEDIAN_WORDS_MIN} to {MEDIAN_WORDS_MAX}")
+    if not multi_source_ok or not all(multi_source_ok.values()):
+        weak = sorted(k for k, ok in multi_source_ok.items() if not ok) or ["(none given)"]
+        failures.append(f"known incomplete case still uses one source: {', '.join(weak)}")
+    unsupported = sum(int(r.get("unsupported", 0)) for r in rows)
+    if unsupported:
+        failures.append(f"{unsupported} unsupported claims")
+    for outcome in BAD_OUTCOMES:
+        n = sum(1 for r in [*rows, *refuse_rows] if r["outcome"] == outcome)
+        if n:
+            failures.append(f"{n} {outcome}")
+    for r in refuse_rows:
+        if r["outcome"] not in REFUSED_OUTCOMES:
+            failures.append(f"must-refuse question {r['id']} was not refused (outcome {r['outcome']})")
+    longest = max((int(r["completion_tokens"]) for r in [*rows, *refuse_rows]), default=0)
+    if longest >= COMPLETION_TOKENS_LIMIT:
+        failures.append(f"max completion tokens {longest} is not below {COMPLETION_TOKENS_LIMIT}")
+    for r in rows:
+        if r["lang"] == "mr" and r["outcome"] == "answered" and not r.get("marathi_ok", True):
+            failures.append(f"Marathi question {r['id']} was not answered in Marathi")
+    return CriteriaResult(failures)
+
+
 # ── the real-model sample ────────────────────────────────────────────────────────────────────────────
 
 MAX_LLM_CALLS: Final = 80
