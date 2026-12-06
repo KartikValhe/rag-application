@@ -61,8 +61,8 @@ from dataclasses import asdict, dataclass, replace
 from pathlib import Path
 from typing import Any, Final
 
+from app.scripts import chunk_variants, eval_prompt_variants
 from app.scripts import eval_corpus_pure as p
-from app.scripts import eval_prompt_variants
 
 CHILD_DB_ENV: Final = "EVAL_CORPUS_DB"
 DB_MARKER: Final = "eval_corpus scratch database (step 6c-1); safe to drop"
@@ -140,6 +140,10 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--prompt-variant", default=eval_prompt_variants.DEFAULT_VARIANT, choices=eval_prompt_variants.VARIANTS,
                         help="answers: the prompt to measure (v1 = production, v2 = the draft); chosen here only")
     parser.add_argument("--max-calls", type=int, default=p.MAX_LLM_CALLS, help=f"answers: at most this many provider calls (max {p.MAX_LLM_CALLS})")
+    parser.add_argument("--chunk-variant", default="prod",
+                        help="ingest: the chunking to measure (prod, A, B, C, A+C, B+C; step 6c-3); chosen here only")
+    parser.add_argument("--scratch-students", type=int, default=0,
+                        help=f"answers: spread the questions over this many scratch students of the scratch database (0 = the seeded student; max {p.MAX_SCRATCH_STUDENTS})")
     parser.add_argument("--drop", action="store_true", help="retrieval/answers: drop the scratch database afterwards")
     return parser
 
@@ -172,10 +176,16 @@ def preflight(args: argparse.Namespace, env: Mapping[str, str]) -> Plan:
     out = Path(args.out)
     if inside_repo(out):
         raise Refused("--out is inside the repository; generated files must stay outside it")
+    if args.command == "ingest":
+        try:
+            chunk_variants.parse_variant(args.chunk_variant)
+        except ValueError as exc:
+            raise Refused(str(exc)) from None
     if args.command == "answers":
         problems = p.llm_plan_problems(args.limit, args.spacing)
         if not 1 <= args.max_calls <= p.MAX_LLM_CALLS:
             problems.append(f"--max-calls must be between 1 and {p.MAX_LLM_CALLS}")
+        problems += p.scratch_student_problems(args.scratch_students)
         if problems:
             raise Refused("; ".join(problems))
     questions: Path | None = None
@@ -284,9 +294,11 @@ def _child(plan: Plan, phase: str, env: Mapping[str, str]) -> None:
         cmd += ["--questions", str(plan.questions)]
     if a.show_text:
         cmd.append("--show-text")
+    if phase == "worker":
+        cmd += ["--chunk-variant", a.chunk_variant]
     if phase == "answers":
         cmd += ["--ids", a.ids, "--limit", str(a.limit), "--spacing", str(a.spacing), "--prompt-variant", a.prompt_variant,
-                "--max-calls", str(a.max_calls)] + (["--yes"] if a.yes else [])
+                "--max-calls", str(a.max_calls), "--scratch-students", str(a.scratch_students)] + (["--yes"] if a.yes else [])
     _run(cmd, env)
 
 
@@ -424,7 +436,16 @@ async def phase_upload(args: argparse.Namespace) -> None:
     _write_json(_state_path(out), state)
 
 
-async def phase_worker(_args: argparse.Namespace) -> None:
+async def phase_worker(args: argparse.Namespace) -> None:
+    """The worker with the chosen chunk variant in the chunker slot (prod leaves it alone). The numbers about what
+    the variant did to each document go to shaping_stats.json (numbers only, no text)."""
+    sink: list[dict[str, Any]] = []
+    with chunk_variants.applied(args.chunk_variant, sink):
+        await _worker_main()
+    _write_json(Path(args.out) / "shaping_stats.json", {"variant": args.chunk_variant, "documents": sink})
+
+
+async def _worker_main() -> None:
     """The worker's own start-up (ingest._amain without the sweeper and the signal handlers), then run_one until
     the queue is empty."""
     import random
@@ -613,6 +634,14 @@ async def phase_retrieval(args: argparse.Namespace) -> None:
     set_problems = p.question_set_problems(questions)
     if set_problems:
         say("question set below the brief's minimum: " + "; ".join(set_problems))
+    # 6c-3: the labels are text spans, so they follow their text into the new chunks; show 10 of them to check by hand
+    mapped = p.remap_labels(questions, chunks)
+    per_label = [len(v) for v in mapped.values()]
+    check = p.render_hand_check(p.hand_check_rows(p.hand_check_sample(questions), chunks))
+    (out / "label_check.md").write_text(check, encoding="utf-8")
+    say(f"labels re-mapped by text span: {len(mapped)} answerable, chunks per label min {min(per_label)} / max {max(per_label)} "
+        f"/ median {sorted(per_label)[len(per_label) // 2]}")
+    say("hand check (10 random questions: id, span, new chunk heading only):\n" + check)
 
     base = retrieval.RetrievalConfig.from_settings()
     n = len(rows)
@@ -798,6 +827,40 @@ async def _usage_since(since: Any) -> list[dict[str, Any]]:
     return [dict(r) for r in rows]
 
 
+async def _ensure_scratch_students(state: Mapping[str, str], n: int) -> list[str]:
+    """n scratch students (active, student role, enrolled in the class) in the SCRATCH database, made once and reused.
+    Each one has its own hourly allowance of new conversations. They get no usable password: tokens are minted here."""
+    import secrets
+
+    from sqlalchemy import select
+    from sqlalchemy.ext.asyncio import AsyncSession
+
+    from app.core.security import hash_password
+    from app.db.models.academic import Enrollment
+    from app.db.models.rbac import Role, UserRole
+    from app.db.models.user import User
+
+    tenant, klass = uuid.UUID(state["tenant"]), uuid.UUID(state["class"])
+    engine = _superuser_engine()
+    ids: list[str] = []
+    try:
+        async with AsyncSession(engine) as session, session.begin():
+            role_id = (await session.execute(select(Role.id).where(Role.tenant_id == tenant, Role.name == "student"))).scalar_one()
+            for email in p.scratch_student_emails(n):
+                user = (await session.execute(select(User).where(User.tenant_id == tenant, User.email == email))).scalar_one_or_none()
+                if user is None:
+                    user = User(tenant_id=tenant, email=email, full_name="Eval Student (scratch)",
+                                password_hash=hash_password(secrets.token_urlsafe(24)), is_admin=False, status="active")
+                    session.add(user)
+                    await session.flush()
+                    session.add(UserRole(tenant_id=tenant, user_id=user.id, role_id=role_id))
+                    session.add(Enrollment(tenant_id=tenant, user_id=user.id, class_id=klass))
+                ids.append(str(user.id))
+    finally:
+        await engine.dispose()
+    return ids
+
+
 async def phase_answers(args: argparse.Namespace) -> None:
     from app.core.config import settings
     from app.llm.policy import check_llm_policy
@@ -823,6 +886,9 @@ async def phase_answers(args: argparse.Namespace) -> None:
         say("nothing sent (pass --yes)")
         return
     budget = p.CallBudget(max_calls=args.max_calls, min_spacing_s=args.spacing)
+    students = await _ensure_scratch_students(state, args.scratch_students) if args.scratch_students else [state["student"]]
+    say(f"students: {len(students)} ({'scratch' if args.scratch_students else 'the seeded one'}); "
+        f"question {len(chosen)} over them in turn")
     rows: list[dict[str, Any]] = []
     answers_path = out / answers_file_name(args.prompt_variant)
     with eval_prompt_variants.applied(args.prompt_variant):
@@ -832,7 +898,8 @@ async def phase_answers(args: argparse.Namespace) -> None:
                 wait = budget.wait_before_next(now=time.monotonic())
                 if wait:
                     await asyncio.sleep(wait)
-                student = _headers(state, "student", is_admin=False)  # a fresh access token per question (they are short-lived)
+                # a fresh access token per question (they are short-lived); the questions take the students in turn
+                student = _headers({**state, "student": p.student_for(len(rows), students)}, "student", is_admin=False)
                 r = await client.post("/api/v1/chat/conversations", headers=student, json={"class_id": state["class"], "subject_id": state["subject"]})
                 if r.status_code != 201:
                     reason = p.abort_reason(r.status_code, None, [])

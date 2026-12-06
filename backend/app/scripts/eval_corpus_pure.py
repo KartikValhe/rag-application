@@ -25,7 +25,7 @@ import re
 import statistics
 import unicodedata
 from collections.abc import Callable, Iterable, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Any, Final, Literal
 from urllib.parse import urlsplit, urlunsplit
@@ -665,3 +665,98 @@ def preview(text: str) -> str:
     """At most PREVIEW_CHARS printable characters on one line (the text is untrusted)."""
     kept = "".join(ch for ch in text if unicodedata.category(ch)[0] != "C" or ch in "\n\t")
     return " ".join(kept.split())[:PREVIEW_CHARS]
+
+
+# ── 6c-3: label re-mapping, hand check, scratch students, chunk shape ───────────────────────────────
+
+HAND_CHECK_SAMPLE: Final = 10
+HAND_CHECK_SEED: Final = 6103
+NO_HEADING: Final = "(no heading)"
+MAX_SCRATCH_STUDENTS: Final = 5
+OVER_TOKENS: Final = 400
+
+
+def remap_labels(questions: Sequence[Question], chunks: Sequence[ChunkInfo]) -> dict[str, list[ChunkInfo]]:
+    """For every answerable question the chunks (of its document, in ordinal order) that hold one of its labelled
+    text spans. The labels are text, not chunk ids, so a new chunking re-maps them by itself; an empty list means
+    the span no longer sits in one chunk."""
+    out: dict[str, list[ChunkInfo]] = {}
+    for question in questions:
+        if not question.answerable:
+            continue
+        ids = correct_chunks(question, chunks)
+        out[question.id] = sorted((c for c in chunks if c.id in ids), key=lambda c: (c.doc, c.ordinal))
+    return out
+
+
+def unmapped_labels(questions: Sequence[Question], chunks: Sequence[ChunkInfo]) -> list[str]:
+    return [qid for qid, found in remap_labels(questions, chunks).items() if not found]
+
+
+@dataclass(frozen=True)
+class HandCheckRow:
+    question_id: str
+    span: str
+    headings: tuple[str, ...]
+    chunk_count: int
+
+
+def hand_check_sample(questions: Sequence[Question], k: int = HAND_CHECK_SAMPLE, *, seed: int = HAND_CHECK_SEED) -> list[Question]:
+    """k answerable questions chosen by a seeded generator (the same questions every time for one seed)."""
+    import random
+
+    answerable = sorted((q for q in questions if q.answerable), key=lambda q: q.id)
+    chosen = random.Random(seed).sample(answerable, min(k, len(answerable)))
+    return sorted(chosen, key=lambda q: q.id)
+
+
+def hand_check_rows(questions: Sequence[Question], chunks: Sequence[ChunkInfo]) -> list[HandCheckRow]:
+    """Per question: its id, the labelled span, and the HEADINGS of the chunks it now maps to. No chunk text."""
+    labels = remap_labels(questions, chunks)
+    rows: list[HandCheckRow] = []
+    for question in questions:
+        found = labels.get(question.id, [])
+        span = next((n for n in question.needles if any(_norm(n) in _chunk_text(c) for c in found)), question.needles[0] if question.needles else "")
+        rows.append(HandCheckRow(question.id, span, tuple(c.heading.strip() or NO_HEADING for c in found), len(found)))
+    return rows
+
+
+def render_hand_check(rows: Sequence[HandCheckRow]) -> str:
+    lines = ["| question | span | new chunk heading(s) |", "|---|---|---|"]
+    for r in rows:
+        headings = "; ".join(r.headings) if r.headings else "NO CHUNK"
+        lines.append(f"| {r.question_id} | {r.span} | {headings} |")
+    return "\n".join(lines) + "\n"
+
+
+def scratch_student_emails(n: int) -> list[str]:
+    return [f"eval-student-{i}@acme.edu" for i in range(1, max(n, 0) + 1)]
+
+
+def scratch_student_problems(n: int) -> list[str]:
+    if not 0 <= n <= MAX_SCRATCH_STUDENTS:
+        return [f"--scratch-students must be between 0 and {MAX_SCRATCH_STUDENTS}"]
+    return []
+
+
+def student_for(index: int, students: Sequence[str]) -> str:
+    """Questions take the students in turn, so no one student opens more new conversations than the hourly limit."""
+    return students[index % len(students)]
+
+
+def shape_numbers(rows: Sequence[Mapping[str, Any]], doc: str) -> dict[str, Any] | None:
+    """Chunk shape of one document: count, characters and tokens (min, median, p90, max), chunks under 200 characters,
+    chunks with a heading, chunks over 400 tokens."""
+    mine = [r for r in rows if r["title"] == doc]
+    if not mine:
+        return None
+    chars = [len(r["content"]) for r in mine]
+    tokens = [int(r["token_count"]) for r in mine]
+    return {
+        "chunks": len(mine),
+        "chars": asdict(distribution(chars)),  # type: ignore[arg-type]
+        "tokens": asdict(distribution(tokens)),  # type: ignore[arg-type]
+        "under_200_chars": sum(1 for c in chars if c < SHORT_CHUNK_CHARS),
+        "with_heading": sum(1 for r in mine if str(r["heading"]).strip()),
+        "over_400_tokens": sum(1 for t in tokens if t > OVER_TOKENS),
+    }

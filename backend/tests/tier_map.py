@@ -91,6 +91,8 @@ TEST_FILE_TIERS: dict[str, tuple[str, ...]] = {
     "test_eval_corpus.py": ("fast", "security"),  # 6c-1: real-document eval, pure parts (db-name guard, labels, ranks, thresholds, call budget)
     "test_eval_corpus_command.py": ("fast", "security"),  # 6c-1: the eval command refuses before any connection (no test db, no docs, dev db)
     "test_eval_prompt_variant.py": ("fast", "security"),  # 6c-2: script-only prompt variant switch, answer scoring helpers, success criteria
+    "test_chunk_variants.py": ("fast", "security"),  # 6c-3: script-only chunking variants (slide titles, category words, slide merge, DOCX merge)
+    "test_eval_corpus_6c3.py": ("fast", "security"),  # 6c-3: label re-mapping by span, hand-check sample, scratch students, --chunk-variant
     "test_llm_tpm.py": ("db",),  # 6a-10b: the token-weighted TPM window on the test Redis: one atomic script, settle, expiry, oversize, forced overlap
     "test_llm_chain_tpm.py": ("db",),  # 6a-10b: the TPM window in the chain: weight, correction, refund, own limit per model, skip not wait, Redis down
     "test_llm_reasoning_effort.py": ("fast", "security"),  # 6a-15: effort settings, models.json capability, start-up policy, adapters (only Groq sends it), reasoning dropped, script lines
