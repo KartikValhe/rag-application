@@ -26,6 +26,8 @@ export interface ModalProps {
   describedBy?: string;
   /** Accessible name of the close button (default English; a caller with a language passes its own). */
   closeLabel?: string;
+  /** The language of the dialog's text (a lang attribute), when it is not the language of the page. */
+  lang?: string;
 }
 
 export const Modal: React.FC<ModalProps> = ({
@@ -43,6 +45,7 @@ export const Modal: React.FC<ModalProps> = ({
   role = "dialog",
   describedBy,
   closeLabel = "Close dialog",
+  lang,
 }) => {
   const titleId = useId();
   const modalRef = useRef<HTMLDivElement>(null);
@@ -69,6 +72,7 @@ export const Modal: React.FC<ModalProps> = ({
       aria-modal="true"
       aria-labelledby={title ? titleId : labelledBy}
       aria-describedby={describedBy}
+      lang={lang}
       className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-6 overflow-hidden"
     >
       {/* Backdrop */}

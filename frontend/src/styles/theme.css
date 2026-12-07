@@ -71,6 +71,8 @@ body.body-scroll-lock {
   --color-danger: #dc2626;
   --color-danger-surface: #fef2f2;
   --color-danger-text: #991b1b;
+  /* Text on a solid danger fill (the danger button): white on the strong red here, dark on the light red of the dark theme (6b-12c). */
+  --color-danger-foreground: #ffffff;
 
   --color-info: #0284c7;
   --color-info-surface: #f0f9ff;
@@ -134,6 +136,7 @@ body.body-scroll-lock {
   --color-danger: #f87171;
   --color-danger-surface: #450a0a;
   --color-danger-text: #fecaca;
+  --color-danger-foreground: #450a0a;
 
   --color-info: #38bdf8;
   --color-info-surface: #082f49;
@@ -172,7 +175,7 @@ body {
     @apply bg-surface text-text hover:bg-surface-hover border border-border shadow-sm;
   }
   .btn-danger {
-    @apply bg-danger text-white hover:opacity-90 shadow-sm;
+    @apply bg-danger text-danger-foreground hover:opacity-90 shadow-sm;
   }
   .btn-outline {
     @apply border border-border text-text hover:bg-surface-hover hover:border-text-subtle;

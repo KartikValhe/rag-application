@@ -7,7 +7,7 @@ import type { DeleteFlow } from "./useHistory";
 // back on the control that opened it. It says only that the chat will be removed from the student's history: no word about how
 // long data is kept or where it is. A failed delete keeps the dialog open and shows our own error text.
 export const DeleteDialog: React.FC<{ flow: DeleteFlow }> = ({ flow }) => {
-  const { t, errorText } = useChatLabels();
+  const { t, errorText, language } = useChatLabels();
   // The dialog texts come from the labels (a prop object, so the page rule against a `title` attribute does not fire on a component prop).
   const texts = {
     title: t("delete.confirm.title"),
@@ -19,6 +19,7 @@ export const DeleteDialog: React.FC<{ flow: DeleteFlow }> = ({ flow }) => {
   return (
     <ConfirmDialog
       isOpen={flow.target !== null}
+      lang={language}
       alert
       initialFocus="cancel"
       {...texts}

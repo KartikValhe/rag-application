@@ -7,8 +7,6 @@ import { MoreMenu, type MoreMenuItem } from "./MoreMenu";
 import { ScopeReadOnly } from "./ScopeReadOnly";
 
 export interface ChatTopBarProps {
-  /** The page's visually hidden h1 (the student's title, or the preview's). */
-  heading: string;
   /** Step 6b-12a: the page is the teacher and admin preview (the badge and its line stay visible). */
   preview: boolean;
   /** The title of an opened, stored chat (untrusted text, drawn as one plain clamped text node), or null. */
@@ -34,12 +32,11 @@ const ICON_BUTTON =
 //  - New chat stays a real link to /chat (a new page, as before; while an answer is being written the page asks first).
 //  - The more menu only has an item for a chat that exists; with no item there is no button.
 //  - The stored title is untrusted text: one plain text node, clamped. Never an attribute, a tooltip, an address or the document title.
-export const ChatTopBar: React.FC<ChatTopBarProps> = ({ heading, preview, openTitle, scope, historyOpen, onToggleHistory, newChatPath, onNewChat, menuItems }) => {
+export const ChatTopBar: React.FC<ChatTopBarProps> = ({ preview, openTitle, scope, historyOpen, onToggleHistory, newChatPath, onNewChat, menuItems }) => {
   const { t } = useChatLabels();
   return (
     <div data-testid="chat-header" className="shrink-0 border-b border-border bg-background">
       <div className="flex min-h-[56px] items-center gap-1 px-2 sm:gap-2 sm:px-3">
-        <h1 className="sr-only">{heading}</h1>
         <button type="button" aria-label={t("history.open")} aria-expanded={historyOpen} className={cn(ICON_BUTTON, historyOpen && "bg-surface-muted text-text")} onClick={onToggleHistory}>
           <History className="h-5 w-5" aria-hidden="true" />
         </button>

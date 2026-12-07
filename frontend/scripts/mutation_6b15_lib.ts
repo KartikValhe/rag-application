@@ -17,6 +17,8 @@ export interface Mutation {
   /** Text that must occur exactly once in the file. */
   find: string;
   replace: string;
+  /** Only used by the browser mode of the 6b-12c harness: the browser project and the title pattern of the tests that must kill it. */
+  e2e?: { project: "desktop" | "phone"; grep: string };
 }
 
 /** The suites that must kill every mutant. Paths are relative to the frontend folder. */
@@ -72,6 +74,8 @@ export interface MatrixDeps {
   runNode: () => SuiteResult;
   runComponents: () => SuiteResult;
   log: (line: string) => void;
+  /** Called with the mutation that is about to be run (null for the baseline), so a runner can pick the tests that belong to it. */
+  current?: (m: Mutation | null) => void;
 }
 
 export class RefuseError extends Error {
@@ -122,6 +126,7 @@ export function runMatrix(mutations: readonly Mutation[], deps: MatrixDeps): Mut
   for (const m of mutations) applyMutation(original.get(m.file) as string, m);
 
   deps.log("baseline: the unmutated suites must be green");
+  deps.current?.(null);
   const baselineNode = deps.runNode();
   if (!baselineNode.ok) throw new RefuseError("the unmutated node suites are not green: nothing was mutated");
   const baselineComponents = deps.runComponents();
@@ -133,6 +138,7 @@ export function runMatrix(mutations: readonly Mutation[], deps: MatrixDeps): Mut
     let killedBy: MutantResult["killedBy"] = null;
     try {
       deps.writeFile(m.file, applyMutation(text, m));
+      deps.current?.(m);
       if (!deps.runNode().ok) killedBy = "node";
       else if (!deps.runComponents().ok) killedBy = "components";
     } finally {

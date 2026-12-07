@@ -487,7 +487,7 @@ Student chat page as in section 12.
 22. Stop the backend (or go offline) and confirm a delete: the dialog stays open with our error text, the row stays, nothing is removed.
 23. While an answer is being written there is no **Delete chat** button in the toolbar and none on the row of the running chat; the rows of other chats still have theirs. It returns when the answer ends.
 24. Press the browser Back button after deleting the open chat: you do not see the deleted chat (the page shows "This chat was not found").
-25. Sign out and sign in as another student on the same browser: History shows only their chats; no title of the first student appears anywhere, also not while the list loads. Open DevTools > Application: local and session storage hold only the language code.
+25. Sign out and sign in as another student on the same browser: History shows only their chats; no title of the first student appears anywhere, also not while the list loads. Open DevTools > Application: local and session storage hold no chat text; the only chat key is `chat_ui_language` (a language code), next to the public branding cache `app_branding_<tenant>` and the shell's `app_theme`, `sidebar_collapsed` and `tenant_slug`.
 
 ### 14f. Feedback
 
@@ -539,7 +539,7 @@ Nothing here has been looked at on a phone. The tests check structure and class 
 3. Choose `मराठी`. Under the choices a line says the chat language was set to मराठी. A screen reader says it once, politely, and the focus stays on the choice.
 4. Open the chat (`Study Assistant`): the button, the notices and the placeholder are in Marathi. Reload the page (F5): they stay Marathi. Go back to Settings: `मराठी` is still marked. Choose `English`: the chat is English again.
 5. **The chat page has no language switch.** Check the top bar of the chat page: History, the title, New chat and the three dots, nothing else.
-6. **First visit.** Open the browser's developer tools, Application, Local Storage, delete the key `chat_ui_language`, reload. The default follows the phone or browser language: Marathi for `mr`, else English. Nothing else is stored under any other key.
+6. **First visit.** Open the browser's developer tools, Application, Local Storage, delete the key `chat_ui_language`, reload. The default follows the phone or browser language: Marathi for `mr`, else English. The chat writes no other key (the public branding cache `app_branding_<tenant>` belongs to the branding module and holds no chat or personal data).
 7. **Flag off.** Run `VITE_CHAT_MARATHI_UI=false npm run dev` (or look at a production build): Settings offers English only, marked, with no other sentence about languages.
 
 ### 16b. Each role sees its own Settings
@@ -649,69 +649,62 @@ Failed tests keep a trace, a screenshot and a video in `frontend\e2e-results\art
 - The node tests of the suite itself (`e2e/__tests__`, part of `npm test`) check the guard rules, the mock (it is started on a free port) and the source rules (no outside host, loopback only, recordings ignored).
 - `npm run test:e2e` is not in CI (the CI files were not changed in 6b-12b; backlog B201 has the cost of a job).
 
-### 19d. Which manual checks are now automated
+### 19d. What is still manual (after 6b-12c)
 
-"Auto" means a flow in `frontend/e2e/flows` asserts it against the mock. "Partly" says what is left. "Manual" means it needs the real backend, a real phone, real time or a second browser, or it was not worth a flow; it stays on your list. Whatever the suite proves, it proves against the mock: the bytes of a real stream through the real proxy and the real backend are still yours to check (section 12 and `scripts/sse_check.ts`).
+Flows a to p of `frontend/e2e/flows` assert, against the mock, everything in sections 11 to 17 that does not need the real backend, a real phone, real time, a second browser or a screen reader. Sections 11 to 17 above stay as the full wording of each check; **this table lists only what the browser suite does NOT do**. Whatever the suite proves, it proves against the mock: the bytes of a real stream through the real proxy and the real backend are still yours to check (section 12 and `scripts/sse_check.ts`).
 
-| Check | Result | Flow / what is left |
-|---|---|---|
-| 11.4 sign in lands on chat, reopening `/` stays | Auto | a (lands on `/chat`); Back button not tried |
-| 11.5 layout, page does not scroll sideways | Partly | h (no horizontal scroll in four states); real phone looks are yours |
-| 11.6 keyboard shows box and Send | Partly | h (box stays inside the visible area when the viewport gets shorter); real keyboard and iPhone Safari are manual |
-| 11.7 typing, counter, 501 characters, Marathi keyboard | Manual | component tests cover the counter and keys; a real phone keyboard is manual |
-| 11.8 pickers | Partly | a (choose class and subject); 44 px of the selects is not measured |
-| 11.9 skip link, 11.10 "Ask about this class" | Manual | |
-| 12.1 timetable answer | Partly | b (notice, no sources, no thumbs); the hidden status text is manual |
-| 12.2 answered, chips, one POST | Auto | a |
-| 12.3 not_found with Ask again, new id | Auto | b |
-| 12.4 retracted draft replaced by the refusal | Auto | b (derived stream: real replace/done after real tokens); what a model does on demand is manual |
-| 12.5 retrieval-only fallback | Auto | b (the admin PATCH is manual) |
-| 12.6 Stop mid-answer | Partly | i (deliberate Stop still works); keyboard Stop, the stored `cancelled` row are manual |
-| 12.7 offline mid-stream; offline before sending | Partly | c (offline mid-stream, stall watchdog, recovery); sending while offline is manual |
-| 12.8 double click on Send | Auto | i (also touch and slow double tap, new in 6b-12b) |
-| 12.9 second tab, 12.10 token expiry | Manual | |
-| 12.11 logout during stream | Partly | g (another person sees none of the chat), f (storage holds only the language code); the cancelled request is not asserted |
-| 12.12 scrolling, Jump to latest | Manual | |
-| 13a lab | Manual | |
-| 13.6 429 countdown, grey Try again | Auto | d (page clock, end timestamp) |
-| 13.7 typed text changes Try again; screen reader once | Partly | d; screen reader is manual |
-| 13.8 nothing sent by itself | Auto | d (daily limit) |
-| 13.9 leave page/logout during countdown, 13.11 second tab | Manual | |
-| 13.10 coming back after the phone slept | Partly | d (the clock jumps); real tab visibility is manual |
-| 13.12 connection killed mid-answer, polling | Auto | c (offline, stored answer found) |
-| 13.13 stays offline 2.5 minutes | Auto | c |
-| 13.14, 13.15, 13.16 (new question while polling, visibility, 409) | Manual | |
-| 14a lab | Manual | the hostile titles are component tests |
-| 14.5 History column / full screen on a phone | Auto | e (desktop), h and e (phone) |
-| 14.6 newest first, one GET | Auto | e |
-| 14.7 paging beyond 20, cap of 100 | Manual | the mock holds two chats |
-| 14.8 History offline, 14.9 Marathi History | Manual | f shows the chat in Marathi |
-| 14.10 open stored chat with sources | Auto | e |
-| 14.11, 14.13, 14.14, 14.15 follow-up, deep link, other account's chat, offline open | Manual | unit and component tests cover them |
-| 14.12 stored cut or refused chat | Partly | b and c show the live states |
-| 14.16, 14.17 New chat | Auto | e |
-| 14.18 New chat while answering | Manual | |
-| 14.20 delete: Cancel keeps, one DELETE | Auto | e (Escape and Cancel keep; wording of the dialog is not asserted) |
-| 14.21 to 14.24 slow or failing delete, no delete while writing, Back | Manual | |
-| 14.25 other student sees no earlier chat | Auto | g and f |
-| 14.26 thumbs, one PUT | Auto | e |
-| 14.27 change feedback | Partly | e (one PUT); the change is manual |
-| 14.28 no thumbs under timetable answers | Auto | b |
-| 14.29 comment never in a URL | Manual | |
-| 15a lab (visual, dark mode, reduced motion) | Manual | |
-| 15b real page: dots, Stop, no stop on a second tap, thumbs, History width, menu | Partly | i, e, h; the counter after 400 characters and the screen reader are manual |
-| 16.1 to 16.4 choose a language, reload, it stays | Auto | f |
-| 16.5 chat page has no language switch | Partly | f |
-| 16.6 first visit default, 16.7 flag off | Manual | |
-| 16b teacher/admin/student Settings and 403 | Partly | g (student at a teacher page); the other pairs and the platform admin are manual |
-| 17a classes, grey bars, backend stopped | Partly | a (classes show); the failing load is manual |
-| 17b student without a class | Manual | the mock has no such student |
-| 17c no-role account: `/no-access`, 403s with one button, Log out | Auto | g (also `/dashboard`, B195) |
-| 17c.5 role assigned later | Manual | |
-| 17d portal buttons of the 403 page | Partly | g (student); teacher and admin are manual |
-| 17e other screens with the backend stopped | Manual | |
-| Preview of the chat for teacher and admin (6b-12b) | Auto | g (`/preview/chat`, badge, "Try the assistant") |
+Done by the suite, not on this list any more: sign-in landing (11.4); the pickers and their 44 px (11.8); answered, refusal, retracted draft, passages-only, Stop, double click (12.2 to 12.6, 12.8); the 429 countdown, the daily limit and the polling after a cut connection (13.6, 13.8, 13.12, 13.13); History, open, New chat, delete, thumbs, the other student's empty History (14.5, 14.6, 14.10, 14.16, 14.17, 14.20, 14.25 to 14.28); choosing a language and keeping it (16.1 to 16.4); the no-role account, the 403 pages and the Preview (17c, 17d for the student, `/preview/chat`); the failing class list (17a, a 500 from the mock); and, new in 6b-12c, the accessibility checks of section 19f (axe scan in both themes, keyboard and focus, headings and landmarks, what the live region says, reflow at 320 px and at 200 % zoom, text spacing, touch targets, reduced motion).
 
-### 19e. Results of 6b-12b
+| Check | What is left for a person |
+|---|---|
+| 11.5, 11.6 layout and keyboard on a real phone | how it looks and feels; the on-screen keyboard and iPhone Safari (the browser suite only shrinks the window) |
+| 11.7 typing, counter, 501 characters, Marathi keyboard | a real phone keyboard (the counter and keys are component tests) |
+| 11.9 skip link, 11.10 "Ask about this class" | by hand |
+| 12.1 timetable answer | what the hidden status text sounds like |
+| 12.6 Stop | the stored `cancelled` row in the database |
+| 12.7 sending while offline | by hand |
+| 12.9 second tab, 12.10 token expiry | by hand |
+| 12.11 logout during a stream | that the stream request was cancelled |
+| 12.12 scrolling, Jump to latest | by hand |
+| 13a, 14a, 15a the labs | a look at the lab pages (the dark theme and reduced motion of the real page are automated) |
+| 13.7 a screen reader says the countdown once | **listen with a real screen reader** (the suite proves what is written into the live region, not how a reader speaks it) |
+| 13.9, 13.11 leave the page or log out during a countdown; a second tab | by hand |
+| 13.10 coming back after the phone slept | real tab visibility |
+| 13.14 to 13.16 new question while polling, visibility, 409 | by hand |
+| 14.7 paging beyond 20 chats, the cap of 100 | by hand (the mock holds two chats) |
+| 14.8 History offline, 14.9 Marathi History | by hand |
+| 14.11, 14.13 to 14.15 follow-up, deep link, other account's chat, offline open | by hand (unit and component tests cover them) |
+| 14.12 a stored cut or refused chat | by hand |
+| 14.18 New chat while answering, 14.21 to 14.24 slow or failing delete, no delete while writing, Back | by hand |
+| 14.27 changing feedback after saving | by hand (one PUT is automated) |
+| 14.29 the feedback comment never in an address | by hand |
+| 15b the counter after 400 characters; the screen reader | by hand |
+| 16.5 the chat page has no language control | a look |
+| 16.6 first visit default, 16.7 flag off | by hand |
+| 16b Settings for the other portal pairs and the platform admin | by hand |
+| 17b a student without a class (the mock has none) | by hand |
+| 17c.5 a role assigned later | by hand |
+| 17d the teacher's and the admin's 403 buttons | by hand |
+| 17e other screens with the backend stopped | by hand |
+| Zoom 200 % in a real browser (the suite imitates it with a 640 x 400 window) | one look at `/chat`, History and Settings |
+| A real phone check (owner), the Marathi label review (owner) | on the owner's list, see the exit checklist in `docs/phase6-plan.md` |
+| Tenant colours | a school's own primary colour can break contrast; the suite scans the mock school's colours only (backlog B206) |
 
-Counts, versions and findings are in `docs/phase6-plan.md` (build record 6b-12b) and `docs/backlog.md` (B198 to B201).
+### 19e. Results of 6b-12b and 6b-12c
+
+Counts, versions and findings are in `docs/phase6-plan.md` (build records 6b-12b and 6b-12c, "Phase 6b complete") and `docs/backlog.md` (B198 to B206).
+
+### 19f. The accessibility checks (step 6b-12c)
+
+Flows k to p of the same suite (`npm run test:e2e`, both projects):
+
+| Flow | What it checks |
+|---|---|
+| k `k_axe` | axe-core with WCAG 2.0, 2.1 and 2.2 A and AA and the best-practice rules, colour contrast on, on login, chat (empty, typed, thinking, streaming, answered with chips, Sources open, menu, error, 429), History, the delete dialog, Settings, `/no-access`, the 403 page, the student classes list (with data, empty, failed), the teacher and the admin preview chat and one admin table page; the chat states again in the dark theme. A planted violation shows the scan can fail. The only finding it lets through is B202, by rule and markup (`e2e/support/a11y.ts`). |
+| l `l_keyboard` | Tab order equals the page order, every stop is on screen and shows a focus ring, Send, Stop, History and the chips are reachable, the Sources panel (inline: no trap, focus moves to the source), the delete dialog (focus on Cancel, Tab stays inside, Escape cancels, focus returns), the menu, the phone drawer, the radio group with the arrow keys, no keyboard trap on ten pages. |
+| m `m_semantics` | one h1, no skipped heading level, one main, one navigation, on every scanned page; the live region says Thinking once and then the result, never a token; chip names; every button, link and field has a name; `lang` of a Marathi answer and of the Marathi chat labels. |
+| n `n_reflow` | no sideways scroll and nothing cut off at 320 px and at 200 % zoom (640 x 400); the WCAG text-spacing values applied. |
+| o `o_targets` | every control in the chat on the phone project is at least 44 x 44 px; the chip's hit area. |
+| p `p_motion` | with reduced motion nothing runs for ever in the thinking and streaming states. |
+
+When one fails, the message names the rule, the impact and the element; for axe, `npx playwright show-trace` on the kept trace shows the page. Dark theme: the app has one (`dark` class on `<html>`, chosen from `prefers-color-scheme` when nothing is stored); the scan switches it on with the browser's colour scheme.

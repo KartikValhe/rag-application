@@ -92,7 +92,7 @@ A bare IP address works only for the lab (it has no tenant). Full phone checklis
 
 ## Chat security rules
 
-1. The text of questions and answers is never logged and never stored in the browser (the only stored value is the language code `chat_ui_language`).
+1. The text of questions and answers is never logged and never stored in the browser. Storage rule (B199, decided by the owner in 6b-12c): chat code stores no text, and the only key it writes is the language code `chat_ui_language`; the branding module (`features/branding`) may cache PUBLIC branding only, under `app_branding_<tenant>` (display name, tagline, footer text, public support address, colour tokens, logo and favicon addresses, version: no user, e-mail address of a person, token or chat data; `src/features/branding/__tests__/storage.test.ts` pins the fields). The application shell also keeps its own three interface keys, older than the chat and unrelated to it: `tenant_slug`, `app_theme`, `sidebar_collapsed`.
 2. No raw HTML, ever: answers become React elements from our own parser; no `dangerouslySetInnerHTML`, no `innerHTML`.
 3. Links and images in an answer are never rendered (a link is plain text, an image shows its alt text).
 4. Every error goes through `errors/chatErrors.ts`; the screen shows its fixed text, never a server message.

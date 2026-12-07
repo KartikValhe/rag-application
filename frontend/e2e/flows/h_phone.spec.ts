@@ -92,13 +92,9 @@ test.describe("flow h: phone", () => {
       },
       [Math.round(cx), Math.round(cy)] as const,
     );
-    // Height: 44 px, as designed. Width: the design says 44 px (32 px chip + 6 px reach each side), but the ::after box is measured from the
-    // padding edge, inside the 1 px border, so it is 42 px (backlog B200, not changed in step 6b-12b). This test pins the measured
-    // value: it fails if the area gets smaller, and the note below is the place to raise the bar when B200 is fixed.
+    // Both sides are 44 px (B200, fixed in 6b-12c: the ::after box reaches 7 px in from the padding edge, 6 px past the border).
     expect(area.height, `touch area height ${area.height}`).toBeGreaterThanOrEqual(MIN_TARGET_PX);
-    const KNOWN_WIDTH_SHORTFALL_PX = 2;
-    expect(area.width, `touch area width ${area.width} (B200: 2 px under 44)`).toBeGreaterThanOrEqual(MIN_TARGET_PX - KNOWN_WIDTH_SHORTFALL_PX);
-    test.info().annotations.push({ type: "known-issue", description: `B200: the chip touch area is ${area.width} x ${area.height} px, 44 wide was designed` });
+    expect(area.width, `touch area width ${area.width}`).toBeGreaterThanOrEqual(MIN_TARGET_PX);
     // And a real finger tap near the top edge of that area opens the sources.
     await page.touchscreen.tap(cx, cy - 20);
     await expect(chip).toHaveAttribute("aria-expanded", "true");

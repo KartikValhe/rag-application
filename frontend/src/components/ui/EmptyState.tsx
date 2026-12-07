@@ -27,7 +27,7 @@ export const EmptyState: React.FC<EmptyStateProps> = ({
       <div className="flex h-12 w-12 items-center justify-center rounded-full bg-surface-muted text-text-subtle mb-4">
         <Icon className="h-6 w-6" />
       </div>
-      <h3 className="text-base font-semibold text-text">{title}</h3>
+      <h2 className="text-base font-semibold text-text">{title}</h2>
       {description && (
         <p className="mt-1 text-sm text-text-muted max-w-sm">{description}</p>
       )}

@@ -85,6 +85,9 @@ export const LoginPage: React.FC = () => {
             <ThemeToggle />
           </div>
 
+          {/* The page's one main landmark and its one h1 (6b-12c). */}
+          <main className="w-full max-w-md">
+
           <div className="w-full max-w-md space-y-6 bg-surface p-6 sm:p-8 rounded-xl border border-border shadow-sm">
             <div className="text-center space-y-3">
               {branding.logo_url && !logoFailed ? (
@@ -99,9 +102,9 @@ export const LoginPage: React.FC = () => {
                   {branding.display_name ? branding.display_name.charAt(0).toUpperCase() : "R"}
                 </div>
               )}
-              <h2 className="text-2xl font-bold tracking-tight text-text">
+              <h1 className="text-2xl font-bold tracking-tight text-text">
                 {branding.display_name || "Sign In"}
-              </h2>
+              </h1>
               <p className="text-sm text-text-muted">
                 {branding.tagline || "Access your organization's learning workspace"}
               </p>
@@ -215,6 +218,7 @@ export const LoginPage: React.FC = () => {
           )}
             </div>
           </div>
+          </main>
 
         {/* Tenant-branded Footer Text */}
         <footer className="mt-6 text-center text-xs text-text-subtle pb-[env(safe-area-inset-bottom)]">

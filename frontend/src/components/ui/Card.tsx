@@ -24,7 +24,7 @@ export const CardTitle: React.FC<React.HTMLAttributes<HTMLHeadingElement>> = ({
   ...props
 }) => {
   return (
-    <h3
+    <h2
       className={cn("text-base font-semibold leading-none tracking-tight text-text", className)}
       {...props}
     />

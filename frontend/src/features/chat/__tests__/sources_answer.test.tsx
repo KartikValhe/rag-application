@@ -89,7 +89,8 @@ describe("chips", () => {
     expect(b.getAttribute("type")).toBe("button");
     expect(b.className).toMatch(/after:h-11/);
     // 6b-9 (B146): the touch box is the chip plus a reach on both sides (a fixed 44 px width made neighbouring boxes overlap).
-    expect(b.className).toMatch(/after:-inset-x-1\.5/);
+    // 6b-12c (B200): the reach is 7 px on both sides, so the box is 44 px wide for the narrowest chip (a 42 px box was measured).
+    expect(b.className).toMatch(/after:-inset-x-\[7px\]/);
     expect(b.className).not.toMatch(/after:w-11/);
     expect(b.className).toMatch(/focus-visible:ring-2/);
   });

@@ -27,7 +27,7 @@ export const LoadFailed: React.FC<LoadFailedProps> = ({
     <div className="mb-4 flex h-12 w-12 items-center justify-center rounded-full bg-surface-muted text-text-subtle">
       <CloudOff className="h-6 w-6" aria-hidden="true" />
     </div>
-    <h3 className="text-base font-semibold text-text">{title}</h3>
+    <h2 className="text-base font-semibold text-text">{title}</h2>
     <p className="mt-1 max-w-sm text-sm text-text-muted">{description}</p>
     {onRetry ? (
       <div className="mt-5">

@@ -60,6 +60,8 @@ test.describe("flow f: chat language and what the browser keeps", () => {
     const dump = await storageDump(page);
     expect(chatKeysOnly(dump.local)).toEqual({ chat_ui_language: "mr" });
     expect(Object.keys(dump.local).filter((k) => k !== "chat_ui_language")).toEqual([BRANDING_KEY]);
+    const cached = JSON.parse(dump.local[BRANDING_KEY]) as { branding: Record<string, unknown> };
+    expect(Object.keys(cached.branding).sort()).toEqual(["display_name", "favicon_url", "footer_text", "logo_url", "support_email", "tagline", "tokens", "version"]);
     expect(dump.session).toEqual({});
     expect(dump.indexedDb).toEqual([]);
     expect(dump.caches).toEqual([]);

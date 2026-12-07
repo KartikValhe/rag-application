@@ -1,5 +1,6 @@
 // The UI language choice, stored as a language code only. THIS IS THE ONLY FILE IN features/chat THAT TOUCHES BROWSER STORAGE,
 // and it uses exactly one key. The source guard (__tests__/source_guard.test.ts) enforces both rules.
+// The chat stores no text of any question or answer. (The branding module may cache PUBLIC branding only, under app_branding_<tenant>: B199.)
 // The storage object is injected, so every function here is testable without a browser.
 import { defaultLanguageFromNavigator, type UiLanguage } from "./language.ts";
 import { isLanguageCode } from "./languageOptions.ts";

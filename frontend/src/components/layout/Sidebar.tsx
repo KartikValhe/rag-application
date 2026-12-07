@@ -436,12 +436,16 @@ export const Sidebar: React.FC<SidebarProps> = ({
         />
       )}
 
-      {/* Mobile Drawer */}
+      {/* Mobile Drawer. Closed, it is parked off-screen AND invisible: an off-screen drawer that is only moved away still has its links in the
+          Tab order and in the screen reader's list (6b-12c). The visibility change is part of the transition, so it stays visible until the
+          closing slide has ended. */}
       <aside
         ref={drawerRef}
         className={cn(
-          "fixed inset-y-0 left-0 z-50 w-72 max-w-[85vw] lg:hidden transform transition-transform duration-200 ease-in-out shadow-2xl",
-          isMobileOpen ? "translate-x-0" : "-translate-x-full"
+          "fixed inset-y-0 left-0 z-50 w-72 max-w-[85vw] lg:hidden transform duration-200 ease-in-out shadow-2xl",
+          // Opening: visible at once (a transition of visibility would still be hidden on the first frame, and the focus move would fail).
+          // Closing: visibility waits for the slide.
+          isMobileOpen ? "translate-x-0 visible transition-transform" : "-translate-x-full invisible transition-[transform,visibility]"
         )}
         aria-label="Mobile Navigation"
       >

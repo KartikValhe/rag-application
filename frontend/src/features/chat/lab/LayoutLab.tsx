@@ -237,8 +237,8 @@ const LayoutLab: React.FC<{ timers?: Timers }> = ({ timers }) => {
       </div>
       <div className={cn("mx-auto w-full", phone && "max-w-[22.5rem]")}>
         <div data-testid="layout-lab-frame" data-scenario={scenario.id} className="flex h-[36rem] max-h-[80dvh] min-h-0 flex-col overflow-hidden rounded-lg border border-border bg-background">
+          <h1 className="sr-only">Chat layout lab</h1>
           <ChatTopBar
-            heading="Chat layout lab"
             preview={false}
             openTitle={scenario.title}
             scope={scopeKnown}

@@ -83,7 +83,7 @@ const LINK_CLASS = "btn btn-outline min-h-[44px] inline-flex items-center justif
 //    says yes removes the row, the cached data of that chat and, when it is the open chat, goes to /chat. The item is there only for
 //    a chat that exists, and is off while that chat has a turn running.
 export const ChatPage: React.FC<ChatPageProps> = ({ useTurnController = useChatTurnController, touchInput, conversationId, api = productionChatApi, preview = false, timers }) => {
-  const { t, errorText, turnErrorText } = useChatLabels();
+  const { t, errorText, turnErrorText, language } = useChatLabels();
   const { user } = useAuth();
   const userId = user?.id ?? null;
   const location = useLocation();
@@ -384,7 +384,10 @@ export const ChatPage: React.FC<ChatPageProps> = ({ useTurnController = useChatT
 
   return (
     <AppShell fullHeight>
-      <div className="flex min-h-0 w-full flex-1 flex-col lg:flex-row">
+      {/* lang: the chat labels are in the chat language, so a screen reader reads them in it (6b-12c). The page's one h1 comes first, before
+          the History column, and stays when a phone shows History alone (the chat area is hidden then). */}
+      <div lang={language} className="flex min-h-0 w-full flex-1 flex-col lg:flex-row">
+        <h1 className="sr-only">{t(preview ? "preview.title" : "chat.title")}</h1>
         {historyOpen ? (
           <HistoryPanel
             api={api}
@@ -398,7 +401,6 @@ export const ChatPage: React.FC<ChatPageProps> = ({ useTurnController = useChatT
         ) : null}
         <div data-testid="chat-area" className={cn("min-h-0 min-w-0 flex-1 flex-col", historyOpen ? "hidden lg:flex" : "flex")}>
           <ChatTopBar
-            heading={t(preview ? "preview.title" : "chat.title")}
             preview={preview}
             openTitle={openTitle}
             scope={pill}
@@ -414,6 +416,7 @@ export const ChatPage: React.FC<ChatPageProps> = ({ useTurnController = useChatT
       <DeleteDialog flow={deleteFlow} />
       <ConfirmDialog
         isOpen={confirmNew}
+        lang={language}
         alert
         initialFocus="cancel"
         confirmVariant="primary"

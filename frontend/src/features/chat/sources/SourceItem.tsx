@@ -16,7 +16,8 @@ import type { SourceEntry } from "./sourceModel";
 const BASE = "min-w-0 rounded-md border border-l-4 p-3 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary";
 const IDLE = "border-border-subtle bg-surface";
 const ACTIVE = "border-primary border-l-8 bg-surface-muted ring-2 ring-primary";
-const NUMBER = "shrink-0 rounded-md border border-border bg-surface-muted px-1 text-xs font-semibold text-primary";
+// bg-surface, not bg-surface-muted: the blue number on the tinted fill is 3.96:1 in the dark theme (6b-12c); on the plain surface it is 4.8:1 or more.
+const NUMBER = "shrink-0 rounded-md border border-border bg-surface px-1 text-xs font-semibold text-primary";
 const TITLE = "min-w-0 break-words text-sm font-semibold text-text [overflow-wrap:anywhere]";
 const LOCATION = "mt-0.5 break-words text-xs text-text-muted [overflow-wrap:anywhere]";
 const SNIPPET = "mt-1 line-clamp-4 break-words text-sm text-text [overflow-wrap:anywhere]";

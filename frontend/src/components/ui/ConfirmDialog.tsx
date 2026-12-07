@@ -23,6 +23,8 @@ export interface ConfirmDialogProps {
   alert?: boolean;
   /** Accessible name of the close button, in the caller's language. */
   closeLabel?: string;
+  /** The language of the dialog's text (a lang attribute), when it is not the language of the page. */
+  lang?: string;
   onConfirm: () => void | Promise<void>;
   onClose: () => void;
 }
@@ -41,6 +43,7 @@ export const ConfirmDialog: React.FC<ConfirmDialogProps> = ({
   initialFocus,
   alert = false,
   closeLabel,
+  lang,
   onConfirm,
   onClose,
 }) => {
@@ -57,6 +60,7 @@ export const ConfirmDialog: React.FC<ConfirmDialogProps> = ({
       role={alert ? "alertdialog" : "dialog"}
       describedBy={alert ? messageId : undefined}
       closeLabel={closeLabel}
+      lang={lang}
       closeOnBackdrop={!isLoading}
       initialFocusRef={initialFocus === "cancel" ? cancelRef : undefined}
       footer={
@@ -89,7 +93,7 @@ export const ConfirmDialog: React.FC<ConfirmDialogProps> = ({
           <AlertTriangle className="h-6 w-6" />
         </div>
         <div className="space-y-1 min-w-0 w-full">
-          <h3 id={titleId} className="text-base font-semibold text-text break-words">{title}</h3>
+          <h2 id={titleId} className="text-base font-semibold text-text break-words">{title}</h2>
           <p id={messageId} className="text-sm text-text-muted break-words">{message}</p>
         </div>
         {error && (

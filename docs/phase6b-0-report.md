@@ -224,7 +224,7 @@ Subject. Require class plus subject in v1, and no "all subjects" option? Recomme
 Edits outside frontend/. OK to edit README.md (SSE checklist, dev hosts) in 6b-11, vite.config.ts (proxy target override), the CLAUDE.md Phase 5f line, and add backlog entries from section 4? Recommend yes.
 Replace the student class-page "Coming Soon" card with a link to the chat and update its pinned test deliberately? Recommend yes.
 Feedback buttons. Show thumbs on answered, truncated, fallback and refusal messages, and hide them on schedule answers and errors? Recommend yes.
-Browser storage. No drafts, questions or answers in localStorage or sessionStorage (UI language code only), and chat query keys carry the user id and are removed on logout? Recommend yes.
+Browser storage. No drafts, questions or answers in localStorage or sessionStorage (chat code writes the UI language code only; since 6b-12c the branding module may also cache PUBLIC branding under `app_branding_<tenant>`, B199), and chat query keys carry the user id and are removed on logout? Recommend yes.
 Streaming display. Raw tokens, at most one render per frame, with no artificial typing delay? Recommend yes.
 7. Risks, most serious first
 Rendering untrusted text (model output, snippets, titles): markdown, maths and fallback behaviour are the main attack surface, with exfiltration by image or link as the worst case. Mitigated by the no-attribute AST, text-only links and images, allowlisted maths elements, caps, hostile tests and a separate high-effort review.

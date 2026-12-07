@@ -403,7 +403,8 @@ describe("5f-4 retry and delete version", () => {
 
       await user.click(await screen.findByRole("button", { name: /Delete version/ }));
       const dialog = await screen.findByRole("dialog");
-      const heading = within(dialog).getByRole("heading", { level: 3 });
+      // 6b-12c: the dialog title is an h2 (it is the level after the page's h1)
+      const heading = within(dialog).getByRole("heading", { level: 2 });
       expect(dialog.querySelector("img")).toBeNull();
       expect(heading.textContent!.length).toBeLessThan(90);
       expect(heading.textContent).not.toContain("‮");

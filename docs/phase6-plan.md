@@ -1444,7 +1444,7 @@ Owner decisions:
 8. **Edits outside `frontend/` are allowed:** `README.md` (SSE checklist), `vite.config.ts` (proxy target override), the CLAUDE.md Phase 5f line, the backlog. Never the backend.
 9. The student class-page "Coming Soon" card is **replaced by a link in 6b-6** and its pinned test is updated deliberately.
 10. **Feedback thumbs** on answered, truncated, fallback and refusal messages; hidden on schedule answers and errors.
-11. **Browser storage:** only the UI language code. Logout clears the whole TanStack query cache (a global change, 6b-6, with a test); chat query keys also carry the user id.
+11. **Browser storage:** chat code stores no text; the only chat key is the UI language code (`chat_ui_language`); the branding module may cache PUBLIC branding only (`app_branding_<tenant>`; owner decision B199, 6b-12c). Logout clears the whole TanStack query cache (a global change, 6b-6, with a test); chat query keys also carry the user id.
 12. **Streaming display:** raw tokens, at most one render per animation frame, no artificial typing delay.
 
 Plan changes: 6b-3 is split into **6b-3a** (extract the single-flight `refreshAccessToken` from `src/api/client.ts`, with regression tests proving axios behaviour is unchanged) and **6b-3b** (the stream client, plus a mandatory `scripts/stream_probe.ts` with a `--save` option for event transcripts that the owner runs against the real backend). 6b-5a and 6b-5b are Sonnet 5.5 high, each followed by a separate review. All other steps as in the report.
@@ -2089,6 +2089,85 @@ A browser end-to-end suite (Playwright, Chromium only) against a local mock API,
 - **Break-and-restore.** `scripts/mutation_6b12b.ts` (library `mutation_6b12b_lib.ts`, table test `mutation_6b12b.test.ts`, registered): 18 mutations of the three changes. Unit and component suites: **18 of 18 killed**. With `--e2e` (flows g, i, j on desktop): 12 of 18 killed. The 6 that only the unit layer kills: B1 and B2 (they change the role table, which the page does not read for `/dashboard`), D1 (the second click of a double click is also inside the 400 ms guard), D4 (a keyboard Stop inside the guard time: no flow presses it), D5 (a clock that goes backwards) and J7 (no flow has a Marathi full stop after a chip). SHA-256 of every restored file equalled the first hash, in both runs and in the two hand demonstrations. Demonstration that a flow fails when broken: the `/me/classes` route removed from the mock made flow a fail with "the app called a route the mock does not have (501)", "console errors or warnings" and a timeout; restored with the same hash.
 - **Counts.** `npm test` 1376 tests, 1375 passed, 1 skipped, 0 failed; `npm run test:components` 1199 passed, 1 skipped (58 files); lint, typecheck and build green.
 - **Findings.** B198 (React Router warnings), B199 (`app_branding_<tenant>` in local storage), B200 (chip touch area 42 x 44 px, not fixed), B201 (derived streams, proxy reset, CI job notes). Manual checks of `dev-e2e-chat.md` that are now automated, partly automated or still manual: section 19d.
+
+---
+
+#### 6b-12c build record (2026-12-07, not committed)
+
+The accessibility pass, B200 (chip touch width), B199 (the written storage rule) and this record. Frontend only; no backend change, no new dependency, no CI change, no `vite.config.ts` edit, no platform-admin portal change; everything ran against the 6b-12b mock API (no dev database, no Docker, no LLM).
+
+- **Scans and checks (flows k to p, both projects).** k `k_axe`: axe-core (WCAG 2.0, 2.1, 2.2 A and AA, best-practice, colour contrast on) on every state of the shared list (`e2e/support/states.ts`): login, chat empty, typed, thinking, streaming, answered with chips, Sources open, menu, error, 429 countdown, History, delete dialog, Settings, `/no-access`, a 403 page, student classes (data, empty, failed), teacher and admin preview chat, one admin table page; the chat states again in the dark theme (it exists: `.dark` and `prefers-color-scheme`); one scan is shown to fail on a planted violation (an unlabelled button and light grey text). l `l_keyboard`: Tab order against reading order, visible focus, Send, Stop, chips, History, Settings, the delete dialog (focus on Cancel, Tab and Shift+Tab stay inside, Escape cancels, focus returns), the language radio group (arrows), the phone drawer, the menu, and no keyboard trap on ten pages. m `m_semantics`: one h1, no skipped level, one main, one primary navigation and one banner on every state; the status region (see below); chips named "Source n" without any identifier; Marathi answers and page labels carry `lang="mr"`; every form control and icon-only button has a name. n `n_reflow`: 320 px and a 640 x 400 window (200 % zoom) with no horizontal scroll or clipping on `/chat`, History and Settings, and the WCAG text-spacing override. o `o_targets`: every interactive control on the chat pages is at least 44 x 44 on the touch project; controls under 24 x 24 elsewhere are listed and checked. p `p_motion`: with reduced motion no endless animation in the thinking and streaming states (and a control test shows the dots do run without the setting).
+- **Production changes (each test first).** (1) Chip (B200): `chipSizing.ts` reaches 7 px past the padding edge, the idle fill is `bg-surface` and hover is `hover:border-primary` (contrast 4.1:1 and 3.96:1 before); the source number in `SourceItem.tsx` is on `bg-surface`. (2) Dark theme danger button: new token `--color-danger-foreground` (`theme.css`, `tailwind.config.js`), 2.8:1 before. (3) Closed phone drawer: invisible as well as parked off-screen (`Sidebar.tsx`), so it is not in the Tab order or the screen reader's list; opening shows it at once (the first version used a visibility transition on both ways and the focus move failed on the first frame: found by flow l, fixed, regression kept). (4) Landmarks and headings: `LoginPage.tsx` has a main and an h1; `ChatPage.tsx` draws one sr-only h1 before the History column and says `lang` of its labels; `ForbiddenState` has an h1; `Card`, `EmptyState`, `LoadFailed` and `ConfirmDialog` titles are h2 (`Modal` takes a `lang`); `Alert` title is a paragraph; admin dashboard and `NextLectureCard` levels fixed. (5) Name: the admin users search box (`aria-label="Search users"`). (6) B199: `pickPublicBranding` in `branding/utils/storage.ts`. Failing first: the accessibility flows failed on the old code, `storage.test.ts` failed 1 of 5 (extra fields reached the cache), the drawer flow failed 1 of 269 before the visibility fix.
+- **Answers to the questions of the brief.** The live region does NOT announce per token: the status region holds `""`, `Thinking…`, `The answer is ready.` and the error text; the answer log is `role="log" aria-live="off"`. Sources panel focus design: it is an inline disclosure, not a dialog: no focus trap, Tab leaves it forward, the toggle closes it and keeps the focus, Escape does nothing (B203). Dark theme: yes, scanned. Reduced motion: no endless animation.
+- **Logged, not fixed.** B202 (chip name does not contain its visible text, axe `label-content-name-mismatch`, serious: the owner fixed "Source n"; one named exception in `e2e/support/a11y.ts`), B203 (Escape in the Sources panel), B204 (four-line excerpt clamp), B205 (pages beyond the brief not scanned), B206 (a school's own colours not scanned). B199 and B200 closed.
+- **Break-and-restore.** `scripts/mutation_6b12c.ts` (library `mutation_6b12c_lib.ts`, table test `mutation_6b12c.test.ts`): 19 mutations. Unit and component layer: **19 of 19 killed** (the first run killed 18; L1 survived until its test was tightened, then it was killed; the run after the tightening was repeated for L1 and L2). With `--e2e` (each mutant runs only its own flows): **18 of 18 killed** among the mutants that have a browser test (S1, the branding cache, is told apart by its unit test alone and is left out of the browser run; the first browser run let G2 survive, so flow m got a test of the delete dialog in Marathi, and G2 was then killed). SHA-256 of every restored file equalled the first hash in both runs. The first unit run let L1 survive (a `role` on the login main); the test was tightened and L1 is killed.
+- **Counts.** `npm test` 1,396 tests, 1,395 passed, 1 skipped (the symlink test: this Windows account cannot create links), 0 failed; `npm run test:components` 1,207 passed, 1 skipped, 59 files passed and 1 skipped; `npm run test:e2e` 271 passed in about 12.6 minutes (139 desktop, 132 phone), no retries, no flaky test (the 6b-12b suite had 44); lint, typecheck and build green.
+- **Docs.** `docs/dev-e2e-chat.md` 19d (only still-manual rows), 19e, 19f; `frontend/README.md`; backlog B202 to B206, B199 and B200 closed; decision 11 above.
+
+---
+
+### Phase 6b complete (2026-12-07)
+
+The student chat frontend is built and tested against a mock API and real recorded streams. It has not been shown to real students, and some checks are the owner's (see the checklist).
+
+**Steps, one line each**
+
+| Step | What |
+|---|---|
+| 6b-1 | Pure core: incremental SSE parser, Zod schemas, turn reducer, test-list guard |
+| 6b-2 | REST client, bilingual error table and its drift guard |
+| 6b-3a / 6b-3b | Single-flight token refresh extracted; fetch stream client, retry table, `stream_probe` |
+| 6b-4 | Marathi and English UI labels, language preference, Devanagari typography |
+| 6b-5a / 6b-5b / 6b-5c | Safe markdown subset parser; React renderer; maths to MathML (Temml 0.14.0) |
+| 6b-6 | Chat page without sending; chat as the students' landing page |
+| 6b-7 | Real turn controller with streaming |
+| 6b-8 | Citation chips and the Sources panel |
+| 6b-9 | Limits and capacity UX (429 countdown, retry rules) |
+| 6b-10 | History, stored chats, New chat, delete, feedback |
+| 6b-11 | Dev server settings, SSE proxy check, frontend README |
+| 6b-13 | Modern chat layout and the thinking state |
+| 6b-14 | Settings page (chat language) in the three portals |
+| 6b-15 | Honest empty states, no-access page, data-screen sweep |
+| 6b-3c | Real recordings as committed contract fixtures (nine, scrubbed) |
+| 6b-12b | Browser e2e suite against a mock API; B195, double tap, chip before punctuation |
+| 6b-12c | Accessibility pass, B200 chip width, B199 storage rule, this record |
+
+**Final counts.** Node `npm test`: 1,396 tests, 1,395 passed, 1 skipped (the symlink test: this Windows account cannot create links), 0 failed. Vitest `npm run test:components`: 1,207 passed, 1 skipped, 59 files passed and 1 skipped. Browser `npm run test:e2e`: 271 passed in about 12.6 minutes (139 desktop, 132 phone), no retries, no flaky test (the 6b-12b suite had 44).
+
+**Commands**
+
+| Command (from `frontend/`) | Use |
+|---|---|
+| `npm test` | Node tests (explicit list in `package.json`) |
+| `npm run test:components` | Vitest component tests |
+| `npm run test:e2e` | Browser flows a to p, mock API, desktop and phone |
+| `npm run lint`, `npm run typecheck`, `npm run build` | Gates of CI |
+| `node --experimental-strip-types scripts/mutation_6b12c.ts [--e2e]` | Break-and-restore of the 6b-12c changes |
+
+**Decisions that must not be undone**
+
+1. **Storage rule.** Chat code stores no text; its only key is the language code (`chat_ui_language`); the branding module may cache PUBLIC branding only (`app_branding_<tenant>`, eight fields, `pickPublicBranding`). Logout clears the query cache. Guarded by `source_guard.test.ts`, `storage.test.ts` and flow f.
+2. **Retention promise: none.** The delete dialog and the pages promise nothing about how long chats are kept (Q4 is open).
+3. **Router default-deny.** Every route has an entry in `ROUTE_ACCESS`; an unknown route gets no access (B195 closed `/dashboard`).
+4. **Language flag.** Marathi labels are behind `VITE_CHAT_MARATHI_UI` (on in dev builds, off in production builds until the owner signs the labels off); Hindi stays off (Q5).
+
+**PHASE 6 EXIT CHECKLIST**
+
+| Item | Status |
+|---|---|
+| Backend chat (6a) | Done (6a-1 to 6a-15b, build records below); real-model runs recorded in 6a-6 and 6a-13 |
+| Frontend chat (6b) | Done in the mock; see the counts above |
+| Retrieval and answer-quality measurement (6c-1 to 6c-3) | Done; no change adopted (prompt v2 and the chunking variant were measured and not adopted) |
+| Real-backend manual check | **Open (owner or a later step):** `docs/dev-e2e-chat.md` rows still marked by hand |
+| Three real recordings as fixtures | Done in 6b-3c (nine recordings, scrubbed) |
+| Accessibility pass | Done in 6b-12c for the pages of the brief; B202 to B206 open |
+| Real phone check | **Owner** (not done) |
+| Marathi label review | **Owner** (not done; the production flag stays off) |
+| Owner `pg_dump` backup | **Owner** (not done) |
+| Pilot gates Q1, Q2, Q4, Q5, Q9 | **Open** (owner or client) |
+| CI e2e job and the router flags (B198) | Not done: next small step, 6b-12d |
+| Found in this step | The drawer focus bug of my first visibility fix (fixed in the step); B202 chip name (owner decision); B206 tenant colours |
+
 
 ## 13. Risks and failure modes
 

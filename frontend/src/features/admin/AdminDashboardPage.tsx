@@ -323,6 +323,7 @@ export const AdminDashboardPage: React.FC = () => {
                 <input
                   type="text"
                   placeholder="Search by name or email..."
+                  aria-label="Search users"
                   value={searchTerm}
                   onChange={(e) => setSearchTerm(e.target.value)}
                   className="w-full pl-9 pr-3 py-2 text-sm bg-surface border border-border rounded focus:outline-none focus:ring-2 focus:ring-primary text-text placeholder:text-text-subtle"
@@ -346,9 +347,9 @@ export const AdminDashboardPage: React.FC = () => {
         {activeTab === "import" && (
           <div className="space-y-6 max-w-2xl bg-surface p-6 rounded-lg border border-border">
             <div>
-              <h3 className="text-base font-semibold text-text">
+              <h2 className="text-base font-semibold text-text">
                 Bulk Onboard Users via CSV
-              </h3>
+              </h2>
               <p className="text-xs text-text-muted mt-1">
                 Upload a CSV file containing columns: <code>email</code>,{" "}
                 <code>full_name</code>, and optional <code>role_name</code> (student / teacher).
@@ -372,9 +373,9 @@ export const AdminDashboardPage: React.FC = () => {
 
             {importResult && (
               <div className="pt-4 border-t border-border space-y-3">
-                <h4 className="text-sm font-semibold text-text">
+                <h3 className="text-sm font-semibold text-text">
                   Import Summary: {importResult.succeeded} succeeded, {importResult.failed} failed
-                </h4>
+                </h3>
 
                 <div className="max-h-64 overflow-y-auto border border-border rounded divide-y divide-border text-xs">
                   {importResult.rows.map((row) => (
@@ -406,9 +407,9 @@ export const AdminDashboardPage: React.FC = () => {
         {/* Tab 3: Pending Approvals */}
         {activeTab === "approvals" && (
           <div className="space-y-4">
-            <h3 className="text-base font-semibold text-text">
+            <h2 className="text-base font-semibold text-text">
               Registrations Awaiting Approval
-            </h3>
+            </h2>
             <p className="text-xs text-text-muted">
               Users who signed up while the organization is in 'Approval Required' mode.
             </p>
@@ -475,9 +476,9 @@ export const AdminDashboardPage: React.FC = () => {
           <div className="space-y-6 max-w-2xl">
             <div className="space-y-6 bg-surface p-6 rounded-lg border border-border">
               <div>
-                <h3 className="text-base font-semibold text-text">
+                <h2 className="text-base font-semibold text-text">
                   Organization Registration Policy
-                </h3>
+                </h2>
                 <p className="text-xs text-text-muted mt-1">
                   Configure how students and faculty join your workspace.
                 </p>

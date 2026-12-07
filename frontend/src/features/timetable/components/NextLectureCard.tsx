@@ -84,14 +84,14 @@ export const NextLectureCard: React.FC<NextLectureCardProps> = ({
               {lecture.class_name}
             </span>
           </div>
-          <h4 className="text-base font-bold text-text">
+          <h3 className="text-base font-bold text-text">
             {lecture.subject_name}
             {lecture.subject_code && (
               <span className="text-xs font-normal text-text-muted ml-1.5">
                 ({lecture.subject_code})
               </span>
             )}
-          </h4>
+          </h3>
         </div>
 
         <div className="text-right shrink-0">
@@ -178,7 +178,7 @@ export const NextLectureCard: React.FC<NextLectureCardProps> = ({
         ) : !data ? null : data.status === "no_published_timetable" ? (
           <div className="p-6 text-center border border-dashed border-border rounded-lg bg-surface/50 space-y-2">
             <Calendar className="w-8 h-8 text-text-muted mx-auto opacity-50" />
-            <h5 className="text-sm font-semibold text-text">No Published Timetable</h5>
+            <h3 className="text-sm font-semibold text-text">No Published Timetable</h3>
             <p className="text-xs text-text-muted max-w-sm mx-auto">
               {data.message}
             </p>
@@ -186,9 +186,9 @@ export const NextLectureCard: React.FC<NextLectureCardProps> = ({
         ) : !data.current_lecture && !data.next_lecture ? (
           <div className="p-6 text-center border border-dashed border-border rounded-lg bg-surface/50 space-y-2">
             <Clock className="w-8 h-8 text-primary mx-auto opacity-60" />
-            <h5 className="text-sm font-semibold text-text">
+            <h3 className="text-sm font-semibold text-text">
               {data.status === "no_more_today" ? "All Lectures Completed Today" : "No Upcoming Lectures"}
-            </h5>
+            </h3>
             <p className="text-xs text-text-muted max-w-sm mx-auto">
               {data.message}
             </p>

@@ -43,7 +43,7 @@ export const Alert: React.FC<AlertProps> = ({
       <div className="flex items-start gap-3">
         {icons[variant]}
         <div className="space-y-0.5">
-          {title && <h5 className="font-semibold leading-tight">{title}</h5>}
+          {title && <p className="font-semibold leading-tight">{title}</p>}
           <div className="text-xs leading-relaxed opacity-90">{children}</div>
         </div>
       </div>

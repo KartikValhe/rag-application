@@ -52,6 +52,7 @@ export default {
           DEFAULT: "var(--color-danger)",
           surface: "var(--color-danger-surface)",
           text: "var(--color-danger-text)",
+          foreground: "var(--color-danger-foreground)",
         },
         info: {
           DEFAULT: "var(--color-info)",

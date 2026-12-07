@@ -11,6 +11,8 @@ import { fileURLToPath } from "node:url";
 // Browser storage is the one deliberate exception (step 6b-4): exactly one file may touch it, for exactly one key
 // (the UI language code). Rules marked "storage" are skipped for that file, and scanStorageFile checks it instead.
 // sessionStorage stays banned everywhere.
+// Written storage rule (B199): chat code stores no text; its only key is the language code. The branding module (features/branding) may
+// cache PUBLIC branding only, under app_branding_<tenant>; branding/__tests__/storage.test.ts pins its fields.
 
 export const STORAGE_FILE = "i18n/languagePreference.ts";
 export const STORAGE_KEY_VALUE = "chat_ui_language";

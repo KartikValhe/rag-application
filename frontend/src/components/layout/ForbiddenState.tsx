@@ -21,7 +21,7 @@ export const ForbiddenState: React.FC<ForbiddenStateProps> = ({
       <div className="w-14 h-14 rounded-full bg-danger/10 text-danger flex items-center justify-center mb-4">
         <ShieldAlert className="w-7 h-7" />
       </div>
-      <h2 className="text-xl font-bold text-text mb-2">{title}</h2>
+      <h1 className="text-xl font-bold text-text mb-2">{title}</h1>
       <p className="text-sm text-text-muted mb-6 max-w-sm">{description}</p>
       <Link to={backPath}>
         <Button variant="outline" leftIcon={<ArrowLeft className="w-4 h-4" />}>

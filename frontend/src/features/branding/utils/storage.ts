@@ -2,6 +2,8 @@
  * features/branding/utils/storage.ts
  * ──────────────────────────────────
  * Safe, hardened localStorage persistence for tenant branding.
+ * - Storage rule (B199): chat code stores no text; the only chat key is the language code. This module may cache PUBLIC
+ *   branding only, under app_branding_<tenant>, and only the fields pickPublicBranding keeps.
  * - Caches ONLY validated tokens and text (NEVER trusts raw cached CSS).
  * - Discards invalid or unknown version caches.
  * - Handles private browsing modes cleanly.
@@ -59,6 +61,24 @@ export function getStoredBranding(slug: string): StoredBrandingCache | null {
     }
   }
 
+/**
+ * The public branding fields and nothing else (B199). Whatever else a response carries (a user, an e-mail, a token, asset keys,
+ * unknown token fields) is dropped here, so the cache can only ever hold what a school shows on its public login page.
+ */
+export function pickPublicBranding(branding: PublicBranding): PublicBranding {
+  const t = branding.tokens;
+  return {
+    display_name: branding.display_name,
+    tagline: branding.tagline,
+    footer_text: branding.footer_text,
+    support_email: branding.support_email,
+    tokens: { primary: t.primary, secondary: t.secondary, accent: t.accent, radius: t.radius, font_family: t.font_family },
+    logo_url: branding.logo_url,
+    favicon_url: branding.favicon_url,
+    version: branding.version,
+  };
+}
+
 export function saveStoredBranding(
     slug: string,
     branding: PublicBranding,
@@ -73,7 +93,7 @@ export function saveStoredBranding(
       const payload: StoredBrandingCache = {
         version: branding.version,
         etag: etag || null,
-        branding,
+        branding: pickPublicBranding(branding),
         cachedAt: Date.now(),
       };
       window.localStorage.setItem(key, JSON.stringify(payload));
