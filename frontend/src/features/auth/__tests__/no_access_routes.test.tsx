@@ -85,6 +85,8 @@ function Tree({ start }: { start: string }) {
             <Route path="/login" element={<PublicRoute><LoginPage /></PublicRoute>} />
             <Route path="/no-access" element={<ProtectedRoute><NoAccessPage /></ProtectedRoute>} />
             <Route path="/chat" element={<StudentRoute studentOnly>{stub("CHAT PAGE")}</StudentRoute>} />
+            {/* B195 (step 6b-12b): the member dashboard needs a role with a portal, exactly like App.tsx */}
+            <Route path="/dashboard" element={<ProtectedRoute portalOnly>{stub("MEMBER DASHBOARD")}</ProtectedRoute>} />
             <Route path="/student/dashboard" element={<StudentRoute>{stub("STUDENT DASHBOARD")}</StudentRoute>} />
             <Route path="/student/settings" element={<StudentRoute studentOnly>{stub("STUDENT SETTINGS")}</StudentRoute>} />
             <Route path="/teacher/dashboard" element={<TeacherRoute>{stub("TEACHER DASHBOARD")}</TeacherRoute>} />
@@ -259,6 +261,7 @@ describe("the no-access page", () => {
 describe("a role-less account cannot open any portal route", () => {
   const portalRoutes: Array<[string, string]> = [
     ["/chat", "CHAT PAGE"],
+    ["/dashboard", "MEMBER DASHBOARD"],
     ["/student/dashboard", "STUDENT DASHBOARD"],
     ["/student/settings", "STUDENT SETTINGS"],
     ["/teacher/dashboard", "TEACHER DASHBOARD"],
@@ -292,6 +295,35 @@ describe("a role-less account cannot open any portal route", () => {
     await userEvent.click(back);
     expect(await screen.findByText(/does not have access to a portal yet/)).toBeTruthy();
     expect(where()).toBe("/no-access");
+  });
+});
+
+describe("B195: /dashboard is open to a user with a portal role and refused to a user with none", () => {
+  for (const who of ["student", "teacher", "admin"] as const) {
+    it(`a ${who} opens /dashboard`, async () => {
+      vi.spyOn(authApi, "refresh").mockResolvedValue({ access_token: fakeToken(who) } as never);
+      setAccessToken(fakeToken(who));
+      render(<Tree start="/dashboard" />);
+      expect(await screen.findByText("MEMBER DASHBOARD")).toBeTruthy();
+      expect(screen.queryByText(/Access Required \(403\)/)).toBeNull();
+    });
+  }
+
+  for (const who of ["none", "unknown"] as const) {
+    it(`an account with ${who === "none" ? "no role" : "an unknown role"} gets the 403 page at /dashboard, and the page behind it never shows`, async () => {
+      vi.spyOn(authApi, "refresh").mockResolvedValue({ access_token: fakeToken(who) } as never);
+      setAccessToken(fakeToken(who));
+      render(<Tree start="/dashboard" />);
+      expect(await screen.findByText(/Access Required \(403\)/)).toBeTruthy();
+      expect(screen.queryByText("MEMBER DASHBOARD")).toBeNull();
+      expect(screen.getByRole("link", { name: "Go to the start page" }).getAttribute("href")).toBe("/no-access");
+    });
+  }
+
+  it("a signed-out visitor at /dashboard is still sent to the login page", async () => {
+    render(<Tree start="/dashboard" />);
+    expect(await screen.findByLabelText("Email Address")).toBeTruthy();
+    expect(where()).toBe("/login");
   });
 });
 

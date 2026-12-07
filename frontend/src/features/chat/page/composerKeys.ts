@@ -80,3 +80,20 @@ export function showCounter(status: QuestionStatus): boolean {
 export function canSendQuestion(status: QuestionStatus, state: { busy: boolean; enabled: boolean }): boolean {
   return status.prepared !== null && state.enabled && !state.busy;
 }
+
+/** How long after a send from the box a pointer tap on Stop is ignored (step 6b-12b). */
+export const STOP_GUARD_MS = 400;
+
+/**
+ * Stop takes the place of Send, so the second tap of a quick double tap on Send lands on Stop. It must not stop the answer that the
+ * first tap just started. A pointer tap is ignored when it is the second click of a double click (detail 2 or more, as before), or
+ * when it comes less than STOP_GUARD_MS after the send from this box (a slow double tap, or two first clicks). A keyboard press
+ * (detail 0) is never ignored, and neither is a tap when this box did not start the turn (`sentAtMs` is null), so a deliberate Stop
+ * always works. A clock that went backwards (`nowMs` before `sentAtMs`) does not lock Stop.
+ */
+export function stopTapIgnored(tap: { detail: number; sentAtMs: number | null; nowMs: number }): boolean {
+  if (tap.detail >= 2) return true;
+  if (tap.detail === 0 || tap.sentAtMs === null) return false;
+  const elapsed = tap.nowMs - tap.sentAtMs;
+  return elapsed >= 0 && elapsed < STOP_GUARD_MS;
+}

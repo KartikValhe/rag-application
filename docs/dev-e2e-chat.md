@@ -612,3 +612,106 @@ The nine real streams in `frontend/src/features/chat/__tests__/fixtures/real/` (
 7. **Never commit a raw recording.** Delete the `.sse.txt` file from the temp folder when you are done. `git status` must show only the `.sse` fixture, the README row and the test rows.
 
 To check that the replay tests still catch what they should, run `node --experimental-strip-types scripts/mutation_6b3c.ts` (break and restore, about 90 seconds; it refuses to start unless the replay suites are green).
+
+---
+
+## 19. Automated browser flows against a mock API (step 6b-12b)
+
+From 6b-12b a browser suite does part of what sections 11 to 17 ask you to do by hand. It runs **Chromium only**, against a **local mock API** (Node `http`, 127.0.0.1) and the Vite dev server. No backend, no database, no Docker, no LLM, no network. The mock plays the committed real stream recordings (`frontend/src/features/chat/__tests__/fixtures/real/`) with fake ids, plus a few derived streams (see the backlog note on B201).
+
+### 19a. Run it
+
+From `frontend\`, once: `npx playwright install chromium` (about 125 MB, kept in the Playwright cache, nothing in the repository). Then:
+
+```
+npm run test:e2e                                     # all flows, both projects (about 2 minutes)
+npx playwright test -c playwright.mock.config.ts --project=desktop i_double_tap     # one flow
+npx playwright test -c playwright.mock.config.ts --project=phone                   # the phone project only
+```
+
+The config starts the mock on port **8199** and Vite on port **5199** (both fixed, `--strictPort`; if a port is busy the run stops with a message, free it). Vite is pointed at the mock with `VITE_DEV_PROXY_TARGET`, so `vite.config.ts` needs no edit. The page opens at `http://acme.localhost:5199`; the tenant is the first label of the host.
+
+Projects: **desktop** (1280 x 800) runs every flow except the ones tagged `@phone-only`; **phone** (390 x 844, touch, device scale factor 2) runs the flows tagged `@phone` or `@phone-only` in the test title (a, d, e, h, i).
+
+What makes a test fail on its own, in every flow: any console error or warning, any uncaught page error, any request to a host that is not this machine (such requests are blocked and counted), and any request the mock does not know (it answers a loud 501 and lists it). Exceptions are written down in `e2e/support/guardRules.ts` (the 401 of the boot probe, an HTTP status a test provokes on purpose and declares, and exactly two React Router development warnings, backlog B198).
+
+### 19b. When a test fails
+
+Failed tests keep a trace, a screenshot and a video in `frontend\e2e-results\artifacts\<test folder>\` (git-ignored; never commit them). Open the trace: `npx playwright show-trace e2e-results/artifacts/<test folder>/trace.zip`. The HTML report is in `e2e-results/report` (`npx playwright show-report e2e-results/report`). The mock prints a line `[mock-api] 501 NOT MOCKED: GET /api/v1/...` for every route it does not know: add the route to the table in `e2e/mock-api/server.ts` (fake data only) or fix the page.
+
+### 19c. Writing or changing a flow
+
+- Helpers: `e2e/support/ui.ts` (sign in by cookie or by the real form, choose a scope, ask, open the chat). Fixtures: `e2e/support/fixtures.ts` (`mock` resets the mock before each test and checks the unmocked list afterwards; `guard` is automatic).
+- Steer the next answer with `mock.plan({ stream: "answered_en", delayMs: 40 })`. A plan can also set `http` (a status, `code`, `retry_after_seconds`), `stallAfter` (events before the stream goes quiet), `cutAfter` (events before the connection ends in the middle of an event) and `storedAfterCut` (`"interrupted"` or `"pending"`).
+- Time: use the page clock (`page.clock.install()` then `fastForward` in small steps) for the 30 s stall watchdog, the poller and the 429 countdown. Do not use `waitForTimeout` for waiting on the app.
+- Users of the mock (all fake, password `mock-password-not-real`): student, a second student, teacher, tenant admin, and an account with no role.
+- Control routes of the mock: `/__mock/health`, `/reset`, `/plan`, `/default-plan`, `/log`, `/unmocked`.
+- The node tests of the suite itself (`e2e/__tests__`, part of `npm test`) check the guard rules, the mock (it is started on a free port) and the source rules (no outside host, loopback only, recordings ignored).
+- `npm run test:e2e` is not in CI (the CI files were not changed in 6b-12b; backlog B201 has the cost of a job).
+
+### 19d. Which manual checks are now automated
+
+"Auto" means a flow in `frontend/e2e/flows` asserts it against the mock. "Partly" says what is left. "Manual" means it needs the real backend, a real phone, real time or a second browser, or it was not worth a flow; it stays on your list. Whatever the suite proves, it proves against the mock: the bytes of a real stream through the real proxy and the real backend are still yours to check (section 12 and `scripts/sse_check.ts`).
+
+| Check | Result | Flow / what is left |
+|---|---|---|
+| 11.4 sign in lands on chat, reopening `/` stays | Auto | a (lands on `/chat`); Back button not tried |
+| 11.5 layout, page does not scroll sideways | Partly | h (no horizontal scroll in four states); real phone looks are yours |
+| 11.6 keyboard shows box and Send | Partly | h (box stays inside the visible area when the viewport gets shorter); real keyboard and iPhone Safari are manual |
+| 11.7 typing, counter, 501 characters, Marathi keyboard | Manual | component tests cover the counter and keys; a real phone keyboard is manual |
+| 11.8 pickers | Partly | a (choose class and subject); 44 px of the selects is not measured |
+| 11.9 skip link, 11.10 "Ask about this class" | Manual | |
+| 12.1 timetable answer | Partly | b (notice, no sources, no thumbs); the hidden status text is manual |
+| 12.2 answered, chips, one POST | Auto | a |
+| 12.3 not_found with Ask again, new id | Auto | b |
+| 12.4 retracted draft replaced by the refusal | Auto | b (derived stream: real replace/done after real tokens); what a model does on demand is manual |
+| 12.5 retrieval-only fallback | Auto | b (the admin PATCH is manual) |
+| 12.6 Stop mid-answer | Partly | i (deliberate Stop still works); keyboard Stop, the stored `cancelled` row are manual |
+| 12.7 offline mid-stream; offline before sending | Partly | c (offline mid-stream, stall watchdog, recovery); sending while offline is manual |
+| 12.8 double click on Send | Auto | i (also touch and slow double tap, new in 6b-12b) |
+| 12.9 second tab, 12.10 token expiry | Manual | |
+| 12.11 logout during stream | Partly | g (another person sees none of the chat), f (storage holds only the language code); the cancelled request is not asserted |
+| 12.12 scrolling, Jump to latest | Manual | |
+| 13a lab | Manual | |
+| 13.6 429 countdown, grey Try again | Auto | d (page clock, end timestamp) |
+| 13.7 typed text changes Try again; screen reader once | Partly | d; screen reader is manual |
+| 13.8 nothing sent by itself | Auto | d (daily limit) |
+| 13.9 leave page/logout during countdown, 13.11 second tab | Manual | |
+| 13.10 coming back after the phone slept | Partly | d (the clock jumps); real tab visibility is manual |
+| 13.12 connection killed mid-answer, polling | Auto | c (offline, stored answer found) |
+| 13.13 stays offline 2.5 minutes | Auto | c |
+| 13.14, 13.15, 13.16 (new question while polling, visibility, 409) | Manual | |
+| 14a lab | Manual | the hostile titles are component tests |
+| 14.5 History column / full screen on a phone | Auto | e (desktop), h and e (phone) |
+| 14.6 newest first, one GET | Auto | e |
+| 14.7 paging beyond 20, cap of 100 | Manual | the mock holds two chats |
+| 14.8 History offline, 14.9 Marathi History | Manual | f shows the chat in Marathi |
+| 14.10 open stored chat with sources | Auto | e |
+| 14.11, 14.13, 14.14, 14.15 follow-up, deep link, other account's chat, offline open | Manual | unit and component tests cover them |
+| 14.12 stored cut or refused chat | Partly | b and c show the live states |
+| 14.16, 14.17 New chat | Auto | e |
+| 14.18 New chat while answering | Manual | |
+| 14.20 delete: Cancel keeps, one DELETE | Auto | e (Escape and Cancel keep; wording of the dialog is not asserted) |
+| 14.21 to 14.24 slow or failing delete, no delete while writing, Back | Manual | |
+| 14.25 other student sees no earlier chat | Auto | g and f |
+| 14.26 thumbs, one PUT | Auto | e |
+| 14.27 change feedback | Partly | e (one PUT); the change is manual |
+| 14.28 no thumbs under timetable answers | Auto | b |
+| 14.29 comment never in a URL | Manual | |
+| 15a lab (visual, dark mode, reduced motion) | Manual | |
+| 15b real page: dots, Stop, no stop on a second tap, thumbs, History width, menu | Partly | i, e, h; the counter after 400 characters and the screen reader are manual |
+| 16.1 to 16.4 choose a language, reload, it stays | Auto | f |
+| 16.5 chat page has no language switch | Partly | f |
+| 16.6 first visit default, 16.7 flag off | Manual | |
+| 16b teacher/admin/student Settings and 403 | Partly | g (student at a teacher page); the other pairs and the platform admin are manual |
+| 17a classes, grey bars, backend stopped | Partly | a (classes show); the failing load is manual |
+| 17b student without a class | Manual | the mock has no such student |
+| 17c no-role account: `/no-access`, 403s with one button, Log out | Auto | g (also `/dashboard`, B195) |
+| 17c.5 role assigned later | Manual | |
+| 17d portal buttons of the 403 page | Partly | g (student); teacher and admin are manual |
+| 17e other screens with the backend stopped | Manual | |
+| Preview of the chat for teacher and admin (6b-12b) | Auto | g (`/preview/chat`, badge, "Try the assistant") |
+
+### 19e. Results of 6b-12b
+
+Counts, versions and findings are in `docs/phase6-plan.md` (build record 6b-12b) and `docs/backlog.md` (B198 to B201).

@@ -37,5 +37,26 @@ export default [
       ],
     },
   },
+  {
+    // Browser end-to-end suite and its mock API (step 6b-12b): same parser, plain console rules (the mock prints its own log lines).
+    files: ["e2e/**/*.ts"],
+    languageOptions: {
+      parser: tsParser,
+      parserOptions: { ecmaVersion: "latest", sourceType: "module" },
+    },
+    plugins: {
+      "@typescript-eslint": tsPlugin,
+    },
+    rules: {
+      "no-unused-vars": "off",
+      "@typescript-eslint/no-unused-vars": ["warn", { "argsIgnorePattern": "^_", "varsIgnorePattern": "^_" }],
+      "no-restricted-syntax": [
+        "error",
+        {
+          "selector": "Identifier[name='dangerouslySetInnerHTML']",
+          "message": "dangerouslySetInnerHTML is strictly forbidden."
+        },
+      ],
+    },
+  },
 ];
-

@@ -162,8 +162,9 @@ describe("a) allowlist of tags and attributes, over the whole corpus", () => {
   });
 
   it("the class allowlist is a reviewed literal list: a new class needs a deliberate edit here (no hex, no arbitrary values besides two)", () => {
+    // "-mr-1.5" (step 6b-12b) is the wrapper of a chip that is followed by a full stop or comma: it cancels the chip's own right margin.
     const REVIEWED = [
-      "[overflow-wrap:anywhere]", "align-middle", "bg-surface-muted", "block", "border", "border-border", "border-border-subtle", "border-dashed", "border-l-4",
+      "-mr-1.5", "[overflow-wrap:anywhere]", "align-middle", "bg-surface-muted", "block", "border", "border-border", "border-border-subtle", "border-dashed", "border-l-4",
       "focus-visible:ring-2", "focus-visible:ring-primary", "focus:outline-none", "font-mono", "font-semibold", "inline", "inline-block", "list-decimal", "list-disc",
       "max-w-full", "min-w-0", "overflow-x-auto", "p-3", "pl-3", "pl-6", "px-1", "px-2", "py-1", "rounded", "rounded-md", "space-y-1", "space-y-2", "space-y-3",
       "text-[0.9em]", "text-base", "text-lg", "text-sm", "text-text", "text-text-muted", "whitespace-pre", "whitespace-pre-wrap",

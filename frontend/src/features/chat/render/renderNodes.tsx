@@ -1,6 +1,7 @@
 import { Component, type ReactNode } from "react";
 import type { BlockNode, InlineNode, ListItemNode } from "../markdown/ast.ts";
 import { CLS } from "./answerStyles.ts";
+import { chipEndsTight } from "./chipPunctuation.ts";
 
 // The renderers of the answer tree (step 6b-5b): two switches, one for blocks and one for inline nodes.
 //
@@ -94,7 +95,7 @@ function MathView({ tex, display, ctx }: { tex: string; display: boolean; ctx: R
   );
 }
 
-function CiteView({ n, ctx }: { n: number; ctx: RenderContext }): ReactNode {
+function CiteView({ n, ctx, tight }: { n: number; ctx: RenderContext; tight: boolean }): ReactNode {
   const plain = `[S${n}]`;
   if (!ctx.renderCite) return plain;
   let out: ReactNode;
@@ -106,16 +107,22 @@ function CiteView({ n, ctx }: { n: number; ctx: RenderContext }): ReactNode {
   if (isEmpty(out)) return plain;
   return (
     <PluginSlot resetKey={String(n)} fallback={plain}>
-      <span className={CLS.citeWrap}>{out}</span>
+      <span className={tight ? CLS.citeWrapTight : CLS.citeWrap}>{out}</span>
     </PluginSlot>
   );
 }
 
 export function renderInlines(list: unknown, ctx: RenderContext): ReactNode[] {
-  return items<InlineNode>(list).map((node, i) => renderInline(node, ctx, i));
+  const nodes = items<InlineNode>(list);
+  return nodes.map((node, i) => renderInline(node, ctx, i, nodes[i + 1]));
 }
 
-function renderInline(node: InlineNode, ctx: RenderContext, key: number): ReactNode {
+/** The text of the node after a chip, when it is plain text (the chip then knows if a closing mark follows it). */
+function textAfter(next: InlineNode | undefined): string | null {
+  return next !== undefined && isNode(next) && next.type === "text" ? str(next.text) : null;
+}
+
+function renderInline(node: InlineNode, ctx: RenderContext, key: number, next?: InlineNode): ReactNode {
   if (!isNode(node)) return null;
   switch (node.type) {
     case "text":
@@ -129,7 +136,7 @@ function renderInline(node: InlineNode, ctx: RenderContext, key: number): ReactN
     case "math":
       return <MathView key={key} tex={str(node.text)} display={node.display === true} ctx={ctx} />;
     case "cite":
-      return <CiteView key={key} n={Number(node.n)} ctx={ctx} />;
+      return <CiteView key={key} n={Number(node.n)} ctx={ctx} tight={chipEndsTight(textAfter(next))} />;
     case "br":
       return <br key={key} />;
     case "strong":

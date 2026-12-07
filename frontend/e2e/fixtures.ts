@@ -17,7 +17,7 @@ export interface World {
   teacher: ApiAuth;
   student: ApiAuth;
   /** POST as the given user and assert success. */
-  post: (auth: ApiAuth, url: string, data?: unknown) => Promise<any>; // eslint-disable-line @typescript-eslint/no-explicit-any
+  post: (auth: ApiAuth, url: string, data?: unknown) => Promise<any>;
 }
 
 const PREFIX = "E2E-";

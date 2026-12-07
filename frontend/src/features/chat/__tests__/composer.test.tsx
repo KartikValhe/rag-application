@@ -380,6 +380,37 @@ describe("Stop takes the place of Send", () => {
     expect(onStop).toHaveBeenCalledTimes(2);
   });
 
+  // Step 6b-12b. A double tap on a phone can give two first clicks, so the click count is not enough: a pointer tap on Stop in the first
+  // 400 ms after Send is ignored. The clock is controlled through performance.now.
+  it("a Stop tap within 400 ms of a send from this box is ignored, even as a first click; later it stops; the keyboard is never ignored", async () => {
+    let clock = 10_000;
+    vi.spyOn(performance, "now").mockImplementation(() => clock);
+    const onStop = vi.fn();
+    const onSend = vi.fn();
+    const { rerender } = render(<Composer busy={false} sendEnabled onSend={onSend} onStop={onStop} touchInput={false} />);
+    await userEvent.type(screen.getByLabelText(en["aria.composer"]), "A question");
+    fireEvent.click(screen.getByRole("button", { name: en["composer.send"] }), { detail: 1 });
+    expect(onSend).toHaveBeenCalledTimes(1);
+    rerender(<Composer busy sendEnabled onSend={onSend} onStop={onStop} touchInput={false} />);
+    const stop = screen.getByRole("button", { name: en["composer.stop"] });
+    clock = 10_000 + 150;
+    fireEvent.click(stop, { detail: 1 });
+    expect(onStop).not.toHaveBeenCalled();
+    fireEvent.click(stop, { detail: 0 });
+    expect(onStop).toHaveBeenCalledTimes(1);
+    clock = 10_000 + 450;
+    fireEvent.click(stop, { detail: 1 });
+    expect(onStop).toHaveBeenCalledTimes(2);
+  });
+
+  it("a Stop tap is not ignored when the turn did not start from this box (it was already running when the box appeared)", () => {
+    vi.spyOn(performance, "now").mockImplementation(() => 20_000);
+    const onStop = vi.fn();
+    render(<Composer busy sendEnabled onSend={vi.fn()} onStop={onStop} touchInput={false} />);
+    fireEvent.click(screen.getByRole("button", { name: en["composer.stop"] }), { detail: 1 });
+    expect(onStop).toHaveBeenCalledTimes(1);
+  });
+
   it("is not shown when no turn runs", () => {
     setup({ onStop: vi.fn() });
     expect(screen.queryByRole("button", { name: en["composer.stop"] })).toBeNull();

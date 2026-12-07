@@ -2,7 +2,7 @@ import { forwardRef, useCallback, useEffect, useId, useLayoutEffect, useMemo, us
 import { ArrowUp, Square } from "lucide-react";
 import { useChatLabels } from "../i18n/useChatLabels";
 import { mapChatErrorCode } from "../errors/chatErrors";
-import { canSendQuestion, decideEnter, questionStatus, showCounter } from "./composerKeys";
+import { canSendQuestion, decideEnter, questionStatus, showCounter, stopTapIgnored } from "./composerKeys";
 
 export interface ComposerProps {
   /** A turn is running: Send is replaced by Stop and Enter sends nothing (the draft stays). */
@@ -39,8 +39,10 @@ function pointerIsCoarse(): boolean {
 //   shows only from 80% of the limit (showCounter), and always when the question is too long.
 // - The box grows with its lines up to MAX_ROWS (about six) and then scrolls inside itself.
 // - Stop sits where Send was, so the second click of a double click on Send would land on it: a click with detail 2 or more does not
-//   stop anything. Keyboard presses (detail 0) and single clicks do. After a send the focus is in the box, so a press of the Send
-//   button does not leave it on a button that is replaced.
+//   stop anything. Step 6b-12b: neither does a pointer tap in the first 400 ms after a send from this box (a slow double tap, or two
+//   first clicks, would otherwise stop the answer it just started). Keyboard presses (detail 0) always stop, and so does any tap
+//   later (composerKeys.ts: stopTapIgnored). After a send the focus is in the box, so a press of the Send button does not leave it on
+//   a button that is replaced.
 export const Composer = forwardRef<HTMLTextAreaElement, ComposerProps>(function Composer({ busy, sendEnabled, onSend, onStop, onDraftChange, touchInput }, outerRef) {
   const { t, errorText } = useChatLabels();
   const [text, setText] = useState("");
@@ -48,6 +50,8 @@ export const Composer = forwardRef<HTMLTextAreaElement, ComposerProps>(function 
   const draftRef = useRef("");
   const composingRef = useRef(false);
   const innerRef = useRef<HTMLTextAreaElement | null>(null);
+  // When this box last sent a question (performance.now), or null. Only the guard against a double tap on Stop reads it.
+  const sentAtRef = useRef<number | null>(null);
   const counterId = useId();
   const problemId = useId();
 
@@ -95,6 +99,7 @@ export const Composer = forwardRef<HTMLTextAreaElement, ComposerProps>(function 
     if (!canSendQuestion(current, { busy, enabled: sendEnabled }) || current.prepared === null) return;
     draftRef.current = "";
     setText("");
+    sentAtRef.current = performance.now();
     onSend(current.prepared);
     innerRef.current?.focus();
   };
@@ -156,8 +161,8 @@ export const Composer = forwardRef<HTMLTextAreaElement, ComposerProps>(function 
                 aria-label={t("composer.stop")}
                 className={ROUND_BUTTON}
                 onClick={(event) => {
-                  // The second click of a double click on Send lands here (Stop sits where Send was): it stops nothing.
-                  if (event.detail >= 2) return;
+                  // The second tap of a double tap on Send lands here (Stop sits where Send was): it stops nothing.
+                  if (stopTapIgnored({ detail: event.detail, sentAtMs: sentAtRef.current, nowMs: performance.now() })) return;
                   onStop();
                 }}
               >

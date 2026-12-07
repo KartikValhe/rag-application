@@ -31,7 +31,10 @@
   },
   "include": [
     "src",
-    "dev-config/devServerSettings.ts"
+    "dev-config/devServerSettings.ts",
+    "e2e",
+    "playwright.config.ts",
+    "playwright.mock.config.ts"
   ],
   "references": [
     {

@@ -252,7 +252,7 @@ export const App: React.FC = () => {
                   <Route
                     path="/dashboard"
                     element={
-                      <ProtectedRoute>
+                      <ProtectedRoute portalOnly>
                         <DashboardPage />
                       </ProtectedRoute>
                     }

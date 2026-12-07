@@ -52,6 +52,7 @@ CI (`.github/workflows/ci.yml`) runs, in this order: `npm run lint`, `npm test`,
 | `npm run test:components` | Vitest and Testing Library for the React components |
 | `npm run typecheck` | `tsc --noEmit` |
 | `npm run e2e` | Playwright smoke tests; needs the backend, seed data and `npx playwright install chromium` once; not in CI |
+| `npm run test:e2e` | Browser flows of the chat against a local mock API (no backend, no Docker); Chromium once: `npx playwright install chromium`; ports 5199 and 8199; see `../docs/dev-e2e-chat.md`, section "Automated browser flows"; not in CI |
 | `npm run chat:labels` | Prints the English and Marathi labels as a review table |
 
 Development scripts (not part of the app; they use the real backend and never print secrets):

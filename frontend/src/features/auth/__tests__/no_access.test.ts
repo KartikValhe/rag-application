@@ -106,9 +106,10 @@ test("routeAccess: /no-access is matched on the whole segment only", () => {
 
 test("a user with no role cannot open any portal route (default deny); only the member pages stay open", () => {
   const open = ROUTE_ACCESS.filter((e) => canOpenPath(roleless, e.path.replace(/:\w+/g, "abc-123"))).map((e) => e.path);
-  assert.deepEqual(open.sort(), ["/dashboard", "/no-access"]);
+  // B195 (step 6b-12b): /dashboard is refused too; the no-access page is the only route a user with no role may open.
+  assert.deepEqual(open.sort(), ["/no-access"]);
   for (const user of [roleless, unknownRole]) {
-    for (const path of ["/admin", "/admin/users", "/teacher/dashboard", "/teacher/classes", "/student/dashboard", "/student/classes", "/chat", "/preview/chat", "/admin/settings", "/teacher/settings", "/student/settings"]) {
+    for (const path of ["/dashboard", "/admin", "/admin/users", "/teacher/dashboard", "/teacher/classes", "/student/dashboard", "/student/classes", "/chat", "/preview/chat", "/admin/settings", "/teacher/settings", "/student/settings"]) {
       assert.equal(canOpenPath(user, path), false, path);
     }
   }

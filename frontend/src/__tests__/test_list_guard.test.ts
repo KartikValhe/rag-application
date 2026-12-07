@@ -9,8 +9,8 @@ import { fileURLToPath } from "node:url";
 
 const currentDir = import.meta.dirname ?? path.dirname(fileURLToPath(import.meta.url));
 const frontendDir = path.resolve(currentDir, "../..");
-// Folders that hold *.test.ts files: the app sources, the development scripts and the dev-server settings (step 6b-11).
-const testRoots = ["src", "scripts/__tests__", "dev-config/__tests__"].map((dir) => path.join(frontendDir, dir));
+// Folders that hold *.test.ts files: the app sources, the development scripts, the dev-server settings (step 6b-11) and the browser suite (6b-12b).
+const testRoots = ["src", "scripts/__tests__", "dev-config/__tests__", "e2e/__tests__"].map((dir) => path.join(frontendDir, dir));
 
 export function listedTestFiles(testScript: string): string[] {
   return testScript
@@ -47,13 +47,13 @@ test("the guard itself: a file missing from the list is reported", () => {
 test("every *.test.ts under src is in the npm test list", () => {
   const onDisk = testRoots.flatMap((root) => (fs.existsSync(root) ? testFilesOnDisk(root) : []));
   assert.ok(onDisk.length > 20, "the scan must find the existing tests");
-  assert.ok(onDisk.some((f) => f.startsWith("scripts/__tests__/")) && onDisk.some((f) => f.startsWith("dev-config/__tests__/")), "the scan must reach the script and dev-config tests");
+  assert.ok(onDisk.some((f) => f.startsWith("scripts/__tests__/")) && onDisk.some((f) => f.startsWith("dev-config/__tests__/")) && onDisk.some((f) => f.startsWith("e2e/__tests__/")), "the scan must reach the script, dev-config and e2e tests");
   assert.deepEqual(findUnlistedTests(onDisk, pkg.scripts.test), [], "add the file(s) to the test script in package.json");
 });
 
 test("every .test.ts file in the npm test list exists", () => {
   for (const rel of listedTestFiles(pkg.scripts.test)) {
-    if (!rel.startsWith("src/")) continue;
+    if (!/^(src|e2e)\//.test(rel)) continue;
     assert.ok(fs.existsSync(path.join(frontendDir, rel)), `${rel} is listed but missing`);
   }
 });

@@ -50,6 +50,8 @@ Thumbs.db
 # Playwright output
 frontend/test-results/
 frontend/playwright-report/
+# Traces, screenshots, videos and the HTML report of the mock-API end-to-end suite (npm run test:e2e)
+frontend/e2e-results/
 
 # Local retrieval working notes
 backend/tests/fixtures/Golden set for retrieval tests - Chunk observations.csv

@@ -8,7 +8,7 @@ import { AppShell } from "@/components/layout/AppShell";
 import { ForbiddenState } from "@/components/layout/ForbiddenState";
 import { forbiddenBack, postLoginPath } from "./landing";
 import { loginRedirectState } from "./loginRedirect";
-import { isAdminUser, isStudentOrAdminUser, isStudentRole, isTeacherOrAdminUser, isTeacherRole } from "./routeAccess";
+import { hasPortalRole, isAdminUser, isStudentOrAdminUser, isStudentRole, isTeacherOrAdminUser, isTeacherRole } from "./routeAccess";
 
 // The button of every 403 page is the user's OWN portal, or the no-access page for a user with no role (step 6b-15). It is never a
 // fixed portal: a student used to be offered the teacher portal.
@@ -22,10 +22,12 @@ const ForbiddenPage: React.FC<{ title: string; description: string }> = ({ title
   );
 };
 
-export const ProtectedRoute: React.FC<{ children: React.ReactNode }> = ({
-  children,
-}) => {
-  const { isAuthenticated, isLoading } = useAuth();
+export const ProtectedRoute: React.FC<{
+  children: React.ReactNode;
+  /** Only users who hold a role with a portal (B195, step 6b-12b: the member dashboard). A user with no role gets the 403 page. */
+  portalOnly?: boolean;
+}> = ({ children, portalOnly = false }) => {
+  const { user, isAuthenticated, isLoading } = useAuth();
   const location = useLocation();
 
   if (isLoading) {
@@ -38,6 +40,10 @@ export const ProtectedRoute: React.FC<{ children: React.ReactNode }> = ({
 
   if (!isAuthenticated) {
     return <Navigate to="/login" state={loginRedirectState(location)} replace />;
+  }
+
+  if (portalOnly && !hasPortalRole(user)) {
+    return <ForbiddenPage title="Access Required (403)" description="Your account does not have access to this page." />;
   }
 
   return <>{children}</>;

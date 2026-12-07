@@ -13,6 +13,8 @@ if (!isLocal || process.env.NODE_ENV === "production") {
 
 export default defineConfig({
   testDir: "./e2e",
+  // The mock-API flows have their own config (playwright.mock.config.ts, `npm run test:e2e`).
+  testIgnore: ["**/flows/**"],
   fullyParallel: false,
   forbidOnly: !!process.env.CI,
   retries: 0,

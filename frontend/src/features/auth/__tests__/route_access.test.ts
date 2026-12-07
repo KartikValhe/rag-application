@@ -14,7 +14,15 @@ function appRoutes(): Map<string, RouteGuard> {
   const re = /<Route\s+path="([^"]+)"\s+element=\{\s*<(AdminRoute|TeacherRoute|StudentRoute|ProtectedRoute)\b([^>]*)>/g;
   for (const m of read("App.tsx").matchAll(re)) {
     // 6b-14: TeacherRoute teacherOnly is its own guard (the Settings page), like StudentRoute studentOnly.
-    const kind = m[2] === "StudentRoute" && /\bstudentOnly\b/.test(m[3]) ? "studentOnly" : m[2] === "TeacherRoute" && /\bteacherOnly\b/.test(m[3]) ? "teacherOnly" : GUARD_OF[m[2]];
+    // 6b-12b (B195): ProtectedRoute portalOnly is its own guard (a role with a portal), used by /dashboard.
+    const kind =
+      m[2] === "StudentRoute" && /\bstudentOnly\b/.test(m[3])
+        ? "studentOnly"
+        : m[2] === "TeacherRoute" && /\bteacherOnly\b/.test(m[3])
+          ? "teacherOnly"
+          : m[2] === "ProtectedRoute" && /\bportalOnly\b/.test(m[3])
+            ? "portal"
+            : GUARD_OF[m[2]];
     found.set(m[1], kind);
   }
   return found;
@@ -120,7 +128,7 @@ test("pinned role semantics (not derived from the table itself)", () => {
     ["/student/classes/abc", true, false, true, false],
     ["/chat", true, false, false, false],
     ["/chat/6f84fb23-8299-4628-a686-20fbb42514cd", true, false, false, false],
-    ["/dashboard", true, true, true, true],
+    ["/dashboard", true, true, true, false], // B195: no longer open to a user with no role
     ["/no-access", true, true, true, true],
   ];
   for (const [path, s, t, a, n] of rows) {

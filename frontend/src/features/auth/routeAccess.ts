@@ -41,8 +41,8 @@ export function isStudentOrAdminUser(user: MaybeUser): boolean {
 /** The page of a signed-in user who holds no role with a portal (step 6b-15). */
 export const NO_ACCESS_PATH = "/no-access";
 
-/** The guard that protects a route: AdminRoute, TeacherRoute, TeacherRoute teacherOnly, StudentRoute, StudentRoute studentOnly, ProtectedRoute. */
-export type RouteGuard = "admin" | "teacher" | "teacherOnly" | "student" | "studentOnly" | "member";
+/** The guard that protects a route: AdminRoute, TeacherRoute, TeacherRoute teacherOnly, StudentRoute, StudentRoute studentOnly, ProtectedRoute, ProtectedRoute portalOnly. */
+export type RouteGuard = "admin" | "teacher" | "teacherOnly" | "student" | "studentOnly" | "member" | "portal";
 
 export const GUARD_RULES: Readonly<Record<RouteGuard, (user: MaybeUser) => boolean>> = {
   admin: isAdminUser,
@@ -51,6 +51,8 @@ export const GUARD_RULES: Readonly<Record<RouteGuard, (user: MaybeUser) => boole
   student: isStudentOrAdminUser,
   studentOnly: isStudentRole,
   member: (user) => user != null,
+  // B195 (step 6b-12b): any user who holds a role with a portal. A user with no role, or only an unknown one, is refused.
+  portal: hasPortalRole,
 };
 
 /** Every guarded route of App.tsx. ":name" matches one non-empty segment. Public, platform and development routes are absent on purpose. */
@@ -70,7 +72,8 @@ export const ROUTE_ACCESS: ReadonlyArray<{ readonly path: string; readonly guard
   { path: "/admin/materials/:documentId", guard: "admin" },
   // The Settings page (6b-14), one address per portal. Each is open to its own role only, so a role never reaches another role's settings.
   { path: "/admin/settings", guard: "admin" },
-  { path: "/dashboard", guard: "member" },
+  // B195 (6b-12b): the member dashboard is for users who hold a portal role. A user with no role has /no-access and nothing else.
+  { path: "/dashboard", guard: "portal" },
   // The neutral page for a signed-in user with no role or an unknown role (6b-15). Open to every signed-in user, to nobody else.
   { path: NO_ACCESS_PATH, guard: "member" },
   { path: "/teacher/dashboard", guard: "teacher" },

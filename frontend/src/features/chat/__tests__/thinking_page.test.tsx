@@ -212,7 +212,12 @@ describe("with the real controller over a synthetic stream", () => {
     const rig = await mount([hand.responder]);
     await sendQuestion("Why?");
     expect(indicator()).not.toBeNull();
+    // Changed on purpose (step 6b-12b): a pointer tap on Stop in the first 400 ms after a send is ignored (a double tap on Send must not
+    // stop the answer it started). This test presses Stop as a deliberate stop, so the clock the guard reads is moved past 400 ms.
+    const realNow = performance.now.bind(performance);
+    const clock = vi.spyOn(performance, "now").mockImplementation(() => realNow() + 500);
     await userEvent.click(screen.getByRole("button", { name: en["composer.stop"] }));
+    clock.mockRestore();
     await finish(rig);
     expect(rig.fetch.calls[0].signal?.aborted).toBe(true);
     expect(indicator()).toBeNull();

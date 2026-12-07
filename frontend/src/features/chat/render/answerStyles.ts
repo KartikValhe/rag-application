@@ -1,3 +1,5 @@
+import { CITE_WRAP_TIGHT_CLASS } from "./chipPunctuation.ts";
+
 // Every class name the answer renderer uses (step 6b-5b). They are fixed strings: no class is ever built from answer text.
 // Tailwind and the theme tokens only (no colours written out, no inline style).
 //
@@ -25,6 +27,8 @@ export const CLS = {
   mathPluginInline: "inline-block max-w-full overflow-x-auto align-middle",
   mathPluginDisplay: "block max-w-full overflow-x-auto",
   citeWrap: "inline",
+  // A chip before a full stop or a comma (step 6b-12b): no gap on its right.
+  citeWrapTight: CITE_WRAP_TIGHT_CLASS,
 } as const;
 
 /** Every class token the renderer can emit. A test checks that no element of any render carries a token outside this set. */

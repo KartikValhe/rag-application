@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { decideEnter, questionStatus, canSendQuestion, showCounter, type EnterKeyInfo } from "../page/composerKeys.ts";
+import { decideEnter, questionStatus, canSendQuestion, showCounter, stopTapIgnored, STOP_GUARD_MS, type EnterKeyInfo } from "../page/composerKeys.ts";
 
 // Step 6b-6: the pure rules of the composer. The component only wires them to events.
 
@@ -92,4 +92,28 @@ test("the counter is hidden below 80% of the limit and shown at 80% and above (a
   assert.equal(showCounter(questionStatus("a".repeat(501))), true, "over the limit");
   // The count is the cleaned one, so white space does not bring the counter in early.
   assert.equal(showCounter(questionStatus(`${"a".repeat(100)}${" ".repeat(600)}b`)), false);
+});
+
+// Step 6b-12b: Stop takes the place of Send, so the second tap of a quick double tap on Send lands on Stop. A pointer tap in the first
+// moment after a send stops nothing. The click count alone is not enough (a slow double tap, or a test tool, gives two first clicks).
+test("a pointer tap on Stop within the guard time after a send is ignored; at and after the guard time it stops", () => {
+  assert.equal(STOP_GUARD_MS, 400);
+  assert.equal(stopTapIgnored({ detail: 1, sentAtMs: 1000, nowMs: 1001 }), true, "right after the send");
+  assert.equal(stopTapIgnored({ detail: 1, sentAtMs: 1000, nowMs: 1000 + STOP_GUARD_MS - 1 }), true, "just inside the guard time");
+  assert.equal(stopTapIgnored({ detail: 1, sentAtMs: 1000, nowMs: 1000 + STOP_GUARD_MS }), false, "at the guard time");
+  assert.equal(stopTapIgnored({ detail: 1, sentAtMs: 1000, nowMs: 5000 }), false, "a deliberate Stop later");
+});
+
+test("the second click of a double click (detail 2 or more) never stops, as before", () => {
+  assert.equal(stopTapIgnored({ detail: 2, sentAtMs: 1000, nowMs: 9000 }), true);
+  assert.equal(stopTapIgnored({ detail: 3, sentAtMs: null, nowMs: 9000 }), true);
+});
+
+test("a keyboard press (detail 0) is never ignored, and neither is a Stop with no send of this box before it", () => {
+  assert.equal(stopTapIgnored({ detail: 0, sentAtMs: 1000, nowMs: 1001 }), false, "keyboard right after a send");
+  assert.equal(stopTapIgnored({ detail: 1, sentAtMs: null, nowMs: 1001 }), false, "a turn that did not start from this box (for example Try again)");
+});
+
+test("a clock that went backwards does not lock Stop for ever", () => {
+  assert.equal(stopTapIgnored({ detail: 1, sentAtMs: 9000, nowMs: 1000 }), false);
 });
