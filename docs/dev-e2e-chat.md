@@ -633,7 +633,7 @@ The config starts the mock on port **8199** and Vite on port **5199** (both fixe
 
 Projects: **desktop** (1280 x 800) runs every flow except the ones tagged `@phone-only`; **phone** (390 x 844, touch, device scale factor 2) runs the flows tagged `@phone` or `@phone-only` in the test title (a, d, e, h, i).
 
-What makes a test fail on its own, in every flow: any console error or warning, any uncaught page error, any request to a host that is not this machine (such requests are blocked and counted), and any request the mock does not know (it answers a loud 501 and lists it). Exceptions are written down in `e2e/support/guardRules.ts` (the 401 of the boot probe, an HTTP status a test provokes on purpose and declares, and exactly two React Router development warnings, backlog B198).
+What makes a test fail on its own, in every flow: any console error or warning, any uncaught page error, any request to a host that is not this machine (such requests are blocked and counted), and any request the mock does not know (it answers a loud 501 and lists it). Exceptions are written down in `e2e/support/guardRules.ts` (the 401 of the boot probe and an HTTP status a test provokes on purpose and declares; since 6b-12d no warning is let through, backlog B198).
 
 ### 19b. When a test fails
 
@@ -647,7 +647,7 @@ Failed tests keep a trace, a screenshot and a video in `frontend\e2e-results\art
 - Users of the mock (all fake, password `mock-password-not-real`): student, a second student, teacher, tenant admin, and an account with no role.
 - Control routes of the mock: `/__mock/health`, `/reset`, `/plan`, `/default-plan`, `/log`, `/unmocked`.
 - The node tests of the suite itself (`e2e/__tests__`, part of `npm test`) check the guard rules, the mock (it is started on a free port) and the source rules (no outside host, loopback only, recordings ignored).
-- `npm run test:e2e` is not in CI (the CI files were not changed in 6b-12b; backlog B201 has the cost of a job).
+- `npm run test:e2e` (full) runs in CI nightly and by hand, and `npm run test:e2e:smoke` (the `@smoke` tests) on every push to main and pull request, in `.github/workflows/frontend-e2e.yml` (step 6b-12d; backlog B207). The console check has no allow-list any more: any console warning or error fails a test.
 
 ### 19d. What is still manual (after 6b-12c)
 

@@ -7,7 +7,7 @@ const lastAnswer = (page: Page) => page.getByTestId("message-assistant").last();
 const sourcesToggle = (page: Page) => page.getByRole("button", { name: /^Sources/ });
 
 test.describe("flow b: refusal, not found, retrieval-only and timetable answers", () => {
-  test("refused by the model: the refusal text, the notice, Ask again, no sources", async ({ page, context, mock }) => {
+  test("refused by the model: the refusal text, the notice, Ask again, no sources @smoke", async ({ page, context, mock }) => {
     await mock.plan({ stream: "refused_by_model_en" });
     await openChatReady(page, context);
     await ask(page, "Something the notes do not cover");
@@ -36,7 +36,7 @@ test.describe("flow b: refusal, not found, retrieval-only and timetable answers"
     ["not_found_en", "I couldn't find this in your class material"],
     ["not_found_mr", "हे तुमच्या वर्गाच्या साहित्यात सापडले नाही"],
   ] as const) {
-    test(`not found (${stream}): its own text and notice, Ask again`, async ({ page, context, mock }) => {
+    test(`not found (${stream}): its own text and notice, Ask again @smoke`, async ({ page, context, mock }) => {
       await mock.plan({ stream });
       await openChatReady(page, context);
       await ask(page, "What is the capital of Mars?");

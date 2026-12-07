@@ -1,5 +1,6 @@
 import React from "react";
 import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
+import { ROUTER_FUTURE } from "@/routerFuture";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { ThemeProvider } from "@/theme/ThemeProvider";
 import { BrandingProvider, BrandingEditorPage } from "@/features/branding";
@@ -64,7 +65,7 @@ export const App: React.FC = () => {
         <BrandingProvider>
           <ToastProvider>
             <AuthProvider>
-              <BrowserRouter>
+              <BrowserRouter future={ROUTER_FUTURE}>
                 <ErrorBoundary>
                   <Routes>
                   {/* Public Auth Routes */}

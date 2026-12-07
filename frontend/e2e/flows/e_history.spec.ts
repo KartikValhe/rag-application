@@ -41,7 +41,7 @@ test.describe("flow e: history, delete, new chat, feedback", () => {
     await expect(page.getByRole("button", { name: "Good answer", exact: true })).toHaveAttribute("aria-pressed", "true");
   });
 
-  test("delete: Escape and Cancel keep the chat, Delete removes it after one DELETE @phone", async ({ page, context, mock }) => {
+  test("delete: Escape and Cancel keep the chat, Delete removes it after one DELETE @phone @smoke", async ({ page, context, mock }) => {
     await signInByCookie(context, "student");
     await page.goto("/chat");
     await openHistory(page);

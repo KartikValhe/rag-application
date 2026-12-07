@@ -43,13 +43,11 @@ test("an HTTP status line passes only when the test declared that status", () =>
   assert.equal(isFailure(msg("error", line(500)), new Set([429])), true);
 });
 
-test("exactly the two known React Router warnings are let through", () => {
+test("no warning is let through: a React Router future-flag warning fails like any other", () => {
   const a = "⚠️ React Router Future Flag Warning: React Router will begin wrapping state updates in `React.startTransition` in v7. You can use the `v7_startTransition` future flag to opt-in early.";
   const b = "⚠️ React Router Future Flag Warning: Relative route resolution within Splat routes is changing in v7. You can use the `v7_relativeSplatPath` future flag to opt-in early.";
-  assert.equal(isFailure(msg("warning", a), none), false);
-  assert.equal(isFailure(msg("warning", b), none), false);
-  // a third router warning, or the same text as an error, still fails
-  assert.equal(isFailure(msg("warning", "⚠️ React Router Future Flag Warning: something else is changing in v7."), none), true);
+  assert.equal(isFailure(msg("warning", a), none), true);
+  assert.equal(isFailure(msg("warning", b), none), true);
   assert.equal(isFailure(msg("error", a), none), true);
   assert.equal(isFailure(msg("warning", "React Router: No routes matched location \"/x\""), none), true);
 });

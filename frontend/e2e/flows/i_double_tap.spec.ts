@@ -24,7 +24,7 @@ test.describe("flow i: double tap on Send does not stop the answer", () => {
     await mock.defaultPlan({ delayMs: 150 });
   });
 
-  test("a double click on Send sends one question and the answer keeps running @phone", async ({ page, context, mock }) => {
+  test("a double click on Send sends one question and the answer keeps running @phone @smoke", async ({ page, context, mock }) => {
     await openChatReady(page, context);
     await startSlowTurn(page);
     await page.getByRole("button", { name: "Send", exact: true }).dblclick();

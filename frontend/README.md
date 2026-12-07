@@ -39,7 +39,7 @@ Also: `sse/` (incremental SSE parser), `session/` (clean-up at logout), `limits/
 
 ## Commands and CI checks
 
-CI (`.github/workflows/ci.yml`) runs, in this order: `npm run lint`, `npm test`, `npm run test:components`, `npm run typecheck`, `npm run build`. Make all five green before reporting.
+CI (`.github/workflows/ci.yml`) runs, in this order: `npm run lint`, `npm test`, `npm run test:components`, `npm run typecheck`, `npm run build`. Make all five green before reporting. A second workflow, `.github/workflows/frontend-e2e.yml`, runs the browser tests (next section); it does not change `ci.yml`.
 
 | Command | Does |
 | :--- | :--- |
@@ -52,8 +52,17 @@ CI (`.github/workflows/ci.yml`) runs, in this order: `npm run lint`, `npm test`,
 | `npm run test:components` | Vitest and Testing Library for the React components |
 | `npm run typecheck` | `tsc --noEmit` |
 | `npm run e2e` | Playwright smoke tests; needs the backend, seed data and `npx playwright install chromium` once; not in CI |
-| `npm run test:e2e` | Browser flows of the chat against a local mock API (no backend, no Docker); Chromium once: `npx playwright install chromium`; ports 5199 and 8199; see `../docs/dev-e2e-chat.md`, section "Automated browser flows"; not in CI |
+| `npm run test:e2e` | The full browser suite of the chat against a local mock API (no backend, no Docker); Chromium once: `npx playwright install chromium`; ports 5199 and 8199; see `../docs/dev-e2e-chat.md`, section "Automated browser flows"; in CI: nightly and by hand (`frontend-e2e.yml`) |
+| `npm run test:e2e:smoke` | Only the `@smoke` tests of the same suite (19 tests, about a minute); in CI on every push to main and every pull request |
 | `npm run chat:labels` | Prints the English and Marathi labels as a review table |
+
+### Browser tests: smoke and full
+
+- **Smoke** (`npm run test:e2e:smoke`, config `playwright.smoke.config.ts`): the tests whose title carries `@smoke` (16 on the desktop project; 3 more on the phone project, the ones that also carry `@smoke-phone`). `e2e/__tests__/smoke_list.test.ts` fails if a tag is lost or the counts change; change its table in the same commit when you change the set on purpose.
+- **Full** (`npm run test:e2e`): every flow, desktop and phone projects (13 to 30 minutes depending on the machine, backlog B210).
+- Both start the mock API and Vite themselves, use one worker (the mock keeps one shared state) and fail on any console warning or error. Run from `frontend/` after `npm ci` and `npx playwright install chromium`.
+- **In CI** (`frontend-e2e.yml`, read-only token, no secrets): the smoke job on every push to main and pull request; the full job nightly (02:17 UTC) and on "Run workflow". Making the smoke job a required status check is a GitHub setting (owner).
+- **After a failure**: open the run on GitHub, then Artifacts at the bottom of the run page: `e2e-smoke-results` or `e2e-full-results` (kept 7 days, only on failure; mock data only). Unzip it, then `npx playwright show-trace <folder>/artifacts/<test>/trace.zip`, or `npx playwright show-report e2e-results/report`.
 
 Development scripts (not part of the app; they use the real backend and never print secrets):
 - `node --experimental-strip-types scripts/stream_probe.ts "question"`: one chat question, prints event names and timings. `--save` writes the raw stream for fixtures.

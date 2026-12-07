@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { MemoryRouter, useInRouterContext } from "react-router-dom";
+import { ROUTER_FUTURE } from "@/routerFuture";
 import { Trash2 } from "lucide-react";
 import { cn } from "@/utils/cn";
 import type { ChatRestApi } from "../api/chatApi";
@@ -262,7 +263,7 @@ const LayoutLab: React.FC<{ timers?: Timers }> = ({ timers }) => {
       </div>
     </section>
   );
-  return inRouter ? content : <MemoryRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>{content}</MemoryRouter>;
+  return inRouter ? content : <MemoryRouter future={ROUTER_FUTURE}>{content}</MemoryRouter>;
 };
 
 export default LayoutLab;

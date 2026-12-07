@@ -12,7 +12,7 @@ test.describe("flow c: errors, stalls and interruptions", () => {
     ["error_answer_unavailable", "The assistant is not available right now. Please try again later."],
     ["error_internal", "Something went wrong. Please try again later."],
   ] as const) {
-    test(`${stream}: friendly text, Ask again, no technical detail`, async ({ page, context, mock }) => {
+    test(`${stream}: friendly text, Ask again, no technical detail${stream === "error_answer_unavailable" ? " @smoke" : ""}`, async ({ page, context, mock }) => {
       await mock.plan({ stream });
       await openChatReady(page, context);
       await ask(page, "Please answer");

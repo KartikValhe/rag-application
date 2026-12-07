@@ -5,7 +5,7 @@ import { ask, composer, openChatReady, pageText, TECHNICAL_TEXT } from "../suppo
 // ends, and the same question is sent again with the SAME client_request_id. The daily limit shows its own text, no countdown, no
 // button, and nothing is sent by itself however long the page stays open.
 test.describe("flow d: limits", () => {
-  test("429: countdown from the end timestamp, Send and Try again return when it ends @phone", async ({ page, context, mock, guard }) => {
+  test("429: countdown from the end timestamp, Send and Try again return when it ends @phone @smoke", async ({ page, context, mock, guard }) => {
     guard.allowStatus(429);
     await page.clock.install();
     await mock.plan({ http: { status: 429, code: "chat_rate_limit_exceeded", retry_after_seconds: 45 } });

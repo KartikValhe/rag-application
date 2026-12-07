@@ -1,0 +1,137 @@
+name: Frontend E2E
+
+# Browser tests (Playwright, Chromium only) against the mock API. No backend, no database, no Docker, no secrets, no real LLM.
+#  - push to main and pull requests: the smoke subset (npm run test:e2e:smoke, the @smoke tests), about a minute of test time;
+#  - nightly and by hand: the full suite (npm run test:e2e).
+# This file is separate from ci.yml on purpose: ci.yml and its job names are untouched.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  schedule:
+    - cron: "17 2 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  smoke:
+    name: Frontend E2E Smoke (Chromium)
+    if: github.event_name == 'push' || github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    # A newer push to the same branch or pull request cancels the older smoke run.
+    concurrency:
+      group: frontend-e2e-smoke-${{ github.ref }}
+      cancel-in-progress: true
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install Dependencies
+        working-directory: ./frontend
+        run: npm ci
+
+      - name: Read Playwright version
+        id: playwright
+        working-directory: ./frontend
+        run: echo "version=$(node -p "require('@playwright/test/package.json').version")" >> "$GITHUB_OUTPUT"
+
+      - name: Cache Playwright browsers
+        id: playwright-cache
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ steps.playwright.outputs.version }}
+
+      - name: Install Chromium and system packages (cache miss)
+        if: steps.playwright-cache.outputs.cache-hit != 'true'
+        working-directory: ./frontend
+        run: npx playwright install --with-deps chromium
+
+      - name: Install system packages only (cache hit)
+        if: steps.playwright-cache.outputs.cache-hit == 'true'
+        working-directory: ./frontend
+        run: npx playwright install-deps chromium
+
+      - name: Run smoke tests
+        working-directory: ./frontend
+        run: npm run test:e2e:smoke
+
+      # Traces, screenshots and videos exist only for failed tests and hold only mock data.
+      - name: Upload test results (failure only)
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-smoke-results
+          path: frontend/e2e-results/
+          if-no-files-found: ignore
+          retention-days: 7
+
+  full:
+    name: Frontend E2E Full (Chromium)
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    # One full run per ref at a time; a running full run is never cancelled.
+    concurrency:
+      group: frontend-e2e-full-${{ github.ref }}
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install Dependencies
+        working-directory: ./frontend
+        run: npm ci
+
+      - name: Read Playwright version
+        id: playwright
+        working-directory: ./frontend
+        run: echo "version=$(node -p "require('@playwright/test/package.json').version")" >> "$GITHUB_OUTPUT"
+
+      - name: Cache Playwright browsers
+        id: playwright-cache
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ steps.playwright.outputs.version }}
+
+      - name: Install Chromium and system packages (cache miss)
+        if: steps.playwright-cache.outputs.cache-hit != 'true'
+        working-directory: ./frontend
+        run: npx playwright install --with-deps chromium
+
+      - name: Install system packages only (cache hit)
+        if: steps.playwright-cache.outputs.cache-hit == 'true'
+        working-directory: ./frontend
+        run: npx playwright install-deps chromium
+
+      - name: Run full browser suite
+        working-directory: ./frontend
+        run: npm run test:e2e
+
+      # Traces, screenshots and videos exist only for failed tests and hold only mock data.
+      - name: Upload test results (failure only)
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-full-results
+          path: frontend/e2e-results/
+          if-no-files-found: ignore
+          retention-days: 7

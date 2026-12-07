@@ -4,7 +4,7 @@ import { ask, chooseScope, signInByForm } from "../support/ui.ts";
 // Flow a: a student signs in, lands on /chat, picks a class and a subject, asks, sees the answer stream in with its source chips,
 // opens the Sources panel from a chip, closes it, and the focus goes back to the chip.
 test.describe("flow a: student asks a question", () => {
-  test("login lands on /chat, the answer streams, a chip opens the sources, closing returns focus @phone", async ({ page, mock }) => {
+  test("login lands on /chat, the answer streams, a chip opens the sources, closing returns focus @phone @smoke @smoke-phone", async ({ page, mock }) => {
     await mock.defaultPlan({ delayMs: 40 });
     await signInByForm(page, "student");
     await expect(page).toHaveURL(/\/chat$/);

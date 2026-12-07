@@ -11,7 +11,7 @@ import { Alert } from "@/components/ui/Alert";
 import { Card, CardHeader, CardTitle } from "@/components/ui/Card";
 import { ForbiddenState } from "@/components/layout/ForbiddenState";
 import { BookOpen } from "lucide-react";
-import { CONSOLE_METHODS, renderChatPage } from "./pageHarness";
+import { CONSOLE_METHODS, ROUTER_FUTURE, renderChatPage } from "./pageHarness";
 import { en } from "../i18n/en";
 import { mr } from "../i18n/mr";
 import { resetLanguageStore, setUiLanguage } from "../i18n/languageStore";
@@ -39,11 +39,8 @@ beforeEach(() => {
 });
 afterEach(() => {
   cleanup();
-  // Only the two React Router future-flag warnings are let through, by name (the e2e console check does the same).
-  for (const spy of consoleSpies) {
-    const other = spy.mock.calls.filter((args) => !/React Router Future Flag Warning: (React Router will begin wrapping|Relative route resolution within Splat)/.test(String(args[0])));
-    expect(other).toEqual([]);
-  }
+  // No console output at all, and no allow-list (the router has its future flags on since step 6b-12d).
+  for (const spy of consoleSpies) expect(spy.mock.calls).toEqual([]);
 });
 
 describe("the chat page: its h1 and its language", () => {
@@ -109,7 +106,7 @@ describe("shared components keep the heading levels in order (the page has an h1
   });
   it("the 403 page's title is the page's h1", () => {
     render(
-      <MemoryRouter>
+      <MemoryRouter future={ROUTER_FUTURE}>
         <ForbiddenState title="Access Required (403)" />
       </MemoryRouter>,
     );

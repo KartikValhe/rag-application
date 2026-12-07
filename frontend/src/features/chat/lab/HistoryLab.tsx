@@ -1,5 +1,6 @@
 import React, { useState } from "react";
 import { MemoryRouter, useInRouterContext } from "react-router-dom";
+import { ROUTER_FUTURE } from "@/routerFuture";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import type { ChatRestApi } from "../api/chatApi";
 import type { ConversationItem, FeedbackItem } from "../api/chatRestSchemas";
@@ -94,7 +95,7 @@ const HistoryLab: React.FC = () => {
       <ConfirmDialog isOpen={dialog} alert initialFocus="cancel" {...texts} onConfirm={() => setDialog(false)} onClose={() => setDialog(false)} />
     </section>
   );
-  return inRouter ? content : <MemoryRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>{content}</MemoryRouter>;
+  return inRouter ? content : <MemoryRouter future={ROUTER_FUTURE}>{content}</MemoryRouter>;
 };
 
 export default HistoryLab;

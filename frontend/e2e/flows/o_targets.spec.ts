@@ -10,7 +10,7 @@ const CHAT_STATES = ["chat empty", "chat typed question", "chat streaming", "cha
 
 test.describe("flow o: touch targets in the chat @phone-only", () => {
   for (const name of CHAT_STATES) {
-    test(`${name}: every control is at least 44 x 44 px @phone-only`, async ({ page, context, mock, guard }) => {
+    test(`${name}: every control is at least 44 x 44 px @phone-only${name === "chat answered with chips" ? " @smoke @smoke-phone" : ""}`, async ({ page, context, mock, guard }) => {
       await byName(name).open({ page, context, mock, guard });
       const targets = await targetsOnPage(page);
       expect(targets.length).toBeGreaterThan(0);
@@ -19,7 +19,7 @@ test.describe("flow o: touch targets in the chat @phone-only", () => {
     });
   }
 
-  test("the hit area of a source chip is 44 x 44 px (B200) @phone-only", async ({ page, context, mock, guard }) => {
+  test("the hit area of a source chip is 44 x 44 px (B200) @phone-only @smoke @smoke-phone", async ({ page, context, mock, guard }) => {
     await byName("chat answered with chips").open({ page, context, mock, guard });
     const area = await chipTouchArea(page, page.getByRole("button", { name: /^Source 1/ }));
     expect(area.width, `chip hit area ${area.width} x ${area.height}`).toBeGreaterThanOrEqual(MIN);

@@ -5,9 +5,12 @@ import { byName, STATES } from "../support/states.ts";
 // Flow k (step 6b-12c): the automated accessibility scan (axe-core, WCAG 2.2 A and AA plus best practice, colour contrast on) of every
 // screen of the list in support/states.ts, on the desktop project and on the 390 x 844 touch project (every title carries @phone), then
 // the chat states again with the dark colour scheme, and the thinking and streaming states with reduced motion.
+// The smoke set scans the answered chat page and the delete dialog (light theme).
+const SMOKE_STATES: ReadonlySet<string> = new Set(["chat answered with chips", "delete dialog"]);
+
 test.describe("flow k: axe scan, light theme", () => {
   for (const state of STATES) {
-    test(`${state.name} @phone`, async ({ page, context, mock, guard }) => {
+    test(`${state.name} @phone${SMOKE_STATES.has(state.name) ? " @smoke" : ""}`, async ({ page, context, mock, guard }) => {
       await state.open({ page, context, mock, guard });
       await expectClean(page, state.name);
     });

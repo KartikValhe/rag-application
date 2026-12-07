@@ -34,7 +34,8 @@
     "dev-config/devServerSettings.ts",
     "e2e",
     "playwright.config.ts",
-    "playwright.mock.config.ts"
+    "playwright.mock.config.ts",
+    "playwright.smoke.config.ts"
   ],
   "references": [
     {

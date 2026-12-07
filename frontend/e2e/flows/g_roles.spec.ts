@@ -7,7 +7,7 @@ import { ask, chooseScope, pageText, signInByForm } from "../support/ui.ts";
 const FORBIDDEN = /Access Required \(403\)/;
 
 test.describe("flow g: roles", () => {
-  test("a user with no role lands on /no-access and cannot open any portal URL, /dashboard included (B195)", async ({ page }) => {
+  test("a user with no role lands on /no-access and cannot open any portal URL, /dashboard included (B195) @smoke", async ({ page }) => {
     await signInByForm(page, "roleless");
     await expect(page).toHaveURL(/\/no-access$/);
     await expect(page.getByRole("heading", { level: 1, name: "No access yet" })).toBeVisible();
@@ -24,11 +24,14 @@ test.describe("flow g: roles", () => {
     // The way back works, and Log out ends the session.
     await page.getByRole("link", { name: "Go to the start page" }).click();
     await expect(page).toHaveURL(/\/no-access$/);
+    // An address that does not exist (the catch-all splat route) also ends here, not on a portal page.
+    await page.goto("/no/such/page");
+    await expect(page).toHaveURL(/\/no-access$/);
     await page.getByRole("button", { name: "Log out" }).click();
     await expect(page).toHaveURL(/\/login$/);
   });
 
-  test("a student at a teacher page sees the 403 with the student-portal button, which leads to the chat", async ({ page, context }) => {
+  test("a student at a teacher page sees the 403 with the student-portal button, which leads to the chat @smoke", async ({ page, context }) => {
     await signInByForm(page, "student");
     await expect(page).toHaveURL(/\/chat$/);
     for (const path of ["/teacher/dashboard", "/admin"]) {
@@ -45,7 +48,7 @@ test.describe("flow g: roles", () => {
     ["teacher", "Go to teacher portal", "/teacher/dashboard"],
     ["admin", "Go to admin portal", "/admin"],
   ] as const) {
-    test(`a ${who} opens /preview/chat with the Preview badge and the Try the assistant entry, and not the student /chat`, async ({ page }) => {
+    test(`a ${who} opens /preview/chat with the Preview badge and the Try the assistant entry, and not the student /chat @smoke`, async ({ page }) => {
       await signInByForm(page, who);
       await expect(page).toHaveURL(new RegExp(`${portalPath}$`));
       const entry = page.getByRole("link", { name: "Try the assistant" });
@@ -62,7 +65,22 @@ test.describe("flow g: roles", () => {
     });
   }
 
-  test("logout, then another person signs in: none of the first person's chat is there", async ({ page }) => {
+  // The catch-all splat route (path="*"): an address no page has goes to the login page, which sends a signed-in person to their own start page.
+  // React Router's v7_relativeSplatPath flag (B198) changes how relative paths resolve inside splat routes; the app has none, and this pins it.
+  test("an address that does not exist leads a visitor to /login, and a signed-in student to the chat @smoke", async ({ page }) => {
+    for (const path of ["/no/such/page", "/student/no-such-page", "/teacher/no/such/deep/page"]) {
+      await page.goto(path);
+      await expect(page, path).toHaveURL(/\/login$/);
+      await expect(page.getByRole("heading", { level: 1 }), path).toBeVisible();
+    }
+    await signInByForm(page, "student");
+    await expect(page).toHaveURL(/\/chat$/);
+    await page.goto("/no/such/page");
+    await expect(page).toHaveURL(/\/chat$/);
+    await expect(page.getByTestId("chat-title-new")).toHaveText("New chat");
+  });
+
+  test("logout, then another person signs in: none of the first person's chat is there @smoke", async ({ page }) => {
     await signInByForm(page, "student");
     await expect(page).toHaveURL(/\/chat$/);
     await chooseScope(page);

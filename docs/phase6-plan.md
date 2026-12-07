@@ -2106,6 +2106,21 @@ The accessibility pass, B200 (chip touch width), B199 (the written storage rule)
 
 ---
 
+#### 6b-12d build record (2026-12-08, not committed)
+
+React Router future flags (B198), a smoke subset of the browser tests, and a CI workflow for them. Frontend and CI files only; no backend change, no new dependency, no `vite.config.ts` edit, no change to `ci.yml`, no secret; everything ran against the mock API (no dev database, no Docker, no LLM). **GitHub Actions could not be run here**: the workflow is checked by reading, by `yaml.safe_load` and by a source test, not by a run.
+
+- **B198, test first.** The console check of the browser suite lost its allow-list (`e2e/support/guardRules.ts`; `guard_rules.test.ts` now says a router warning fails like any other). Flow a then failed on exactly two warnings of React Router 6.30.6: `v7_startTransition` and `v7_relativeSplatPath`. Adopted exactly those two, in `src/routerFuture.ts` (`ROUTER_FUTURE`), used by the `BrowserRouter` of `App.tsx` and by the two chat lab pages. Flow a green again; a planted `console.warn` in a temporary spec failed the check (the plant was removed). Tests first: `src/__tests__/router_future.test.ts` (2 failed: no module), `router_future_warning.test.tsx` (a router with the flags prints nothing); `a11y_page.test.tsx` lost its own copy of the allow-list. **Route differences: none.** The app has no relative link (every `Link`, `Navigate` and `navigate()` uses an absolute path) and one splat route (`path="*"`); the saved-link and role-guard tests already ran with the flags on in `MemoryRouter`. Flow g got a test that pins the splat route (unknown address: `/login` for a visitor, the chat for a student, `/no-access` for a user with no role).
+- **Smoke subset.** Title tag `@smoke` (desktop project) and `@smoke-phone` (the phone project's share). `npm run test:e2e:smoke` uses `playwright.smoke.config.ts` (the mock config with a different test choice); `npm run test:e2e` is unchanged. **19 tests: 16 desktop** (login, landing and the answered stream with chips and Sources; refused and the two not-found notices; one error stream; the 429 countdown; history delete with the confirm dialog; the role flows with `/no-access`, the 403 button and `/dashboard` for a role-less user, the preview pages, the unknown address, logout; the double click on Send; axe on the answered chat page and the delete dialog) **and 3 phone** (the answered stream, the 44 px check of the answered chat page, the chip hit area). Full suite: 272 tests (271 + the new flow g test). Smoke took **45 s** on one worker (about 46 s with the start of both servers) on this machine; the 4-minute aim is met by a wide margin. One worker, not two: the mock API keeps one shared state, so two workers would reset each other (B208).
+- **Guard of the tag list.** `e2e/__tests__/smoke_list.test.ts` asks Playwright for the smoke list (`--list`, no browser) and compares the count per project and spec file with a table; a removed `@smoke` tag changes a count and fails (shown by hand: the tag removed from flow d, the guard failed, the file restored with the same SHA-256). It also checks that every smoke test is in the full suite and that the two npm scripts are the expected commands.
+- **CI workflow** `.github/workflows/frontend-e2e.yml` (new file; `ci.yml` untouched). Trigger: push to main and pull request run the smoke job; the schedule (02:17 UTC) and `workflow_dispatch` run the full job. `permissions: contents: read`, no secrets, no `pull_request_target` or `workflow_run`; `ubuntu-latest`, Node 22, `npm ci` with the npm cache, `working-directory: ./frontend` as in `ci.yml`. Smoke: 15 minute timeout, concurrency group per ref with cancel-in-progress; full: 40 minutes, own group, never cancelled. Playwright browsers cached in `~/.cache/ms-playwright`, key `playwright-<os>-<exact @playwright/test version>`; Chromium only: `npx playwright install --with-deps chromium` on a miss, `install-deps chromium` on a hit. Traces, screenshots, videos and the HTML report (`frontend/e2e-results/`) are uploaded only on failure, 7 days. Actions are used by tag, as `ci.yml` does (`checkout@v4`, `setup-node@v4`, plus `cache@v4` and `upload-artifact@v4`); no SHA was written because none could be verified. `e2e/__tests__/workflow_source.test.ts` pins the safety rules and that `ci.yml` keeps its two job names.
+- **Break-and-restore.** `scripts/mutation_6b12d.ts` (library `mutation_6b12d_lib.ts`, table test `mutation_6b12d.test.ts`): 8 mutations (each flag removed, the router without flags, a third flag, the splat route sending to `/chat` or rendering nothing, the saved link dropped, the student guard switched off). Unit and component layer: **8 of 8 killed** (the first run killed 6: the two splat-route mutants survived because `App.tsx` cannot be rendered, so a source rule for the catch-all route was added). `--e2e`: **6 of 6 killed** (the first run let R5 survive: for a student or a visitor `/chat` ends on `/login` anyway; the role-less user, who ends on `/no-access`, tells them apart, and was added to flow g). SHA-256 of every restored file equalled the first hash in both runs.
+- **Counts.** `npm test` 1,411 tests, 1,410 passed, 1 skipped (the symlink test), 0 failed; `npm run test:components` 1,208 passed, 1 skipped, 60 files passed and 1 skipped; lint, typecheck and build green. Browser: smoke `npm run test:e2e:smoke` 19 passed in 45 s (one worker). Full `npm run test:e2e` (272 tests): **no fully green run today**: two runs ended 270 passed, 2 failed in 25.0 and 22.5 minutes (run 1: desktop `l` no keyboard trap on chat empty and phone `m` names; run 2: desktop `m` chat empty and the same phone `m` names; each a chat page that was not there in time or a `page.goto` that hit the 60 s timeout). All of these pass alone (12 of 12 with `--repeat-each=3`), flows l and m together passed 97 of 97 in 3.7 minutes on the changed code and in 4.8 minutes on the unchanged HEAD, and a full run of the **unchanged HEAD** (a clean worktree, 271 tests) ended 270 passed, 1 failed (the same `m` names test, 60 s timeout) in 31.1 minutes, against 12.6 minutes recorded in 6b-12c. So the router flags are not the cause; the machine was slow today and the long run degrades (B210). Not retried until green, so there is no green full-suite number for this step.
+- **Findings.** B207 (CI job: tags not SHAs, first-run checks, required status check is the owner's decision), B208 (one worker), B209 (17 older test files with a `MemoryRouter` without the flags), B210 (the full run is slow and flaky on a loaded machine, also on unchanged code). B198 closed.
+- **Docs.** `frontend/README.md` (smoke and full, locally and in CI, how to download traces), `docs/dev-e2e-chat.md` section 19c, backlog B198 closed and B207 to B209.
+
+---
+
 ### Phase 6b complete (2026-12-07)
 
 The student chat frontend is built and tested against a mock API and real recorded streams. It has not been shown to real students, and some checks are the owner's (see the checklist).
@@ -2130,7 +2145,8 @@ The student chat frontend is built and tested against a mock API and real record
 | 6b-15 | Honest empty states, no-access page, data-screen sweep |
 | 6b-3c | Real recordings as committed contract fixtures (nine, scrubbed) |
 | 6b-12b | Browser e2e suite against a mock API; B195, double tap, chip before punctuation |
-| 6b-12c | Accessibility pass, B200 chip width, B199 storage rule, this record |
+| 6b-12c | Accessibility pass, B200 chip width, B199 storage rule |
+| 6b-12d | Router future flags (B198), smoke subset of the browser tests, CI workflow |
 
 **Final counts.** Node `npm test`: 1,396 tests, 1,395 passed, 1 skipped (the symlink test: this Windows account cannot create links), 0 failed. Vitest `npm run test:components`: 1,207 passed, 1 skipped, 59 files passed and 1 skipped. Browser `npm run test:e2e`: 271 passed in about 12.6 minutes (139 desktop, 132 phone), no retries, no flaky test (the 6b-12b suite had 44).
 
@@ -2140,7 +2156,8 @@ The student chat frontend is built and tested against a mock API and real record
 |---|---|
 | `npm test` | Node tests (explicit list in `package.json`) |
 | `npm run test:components` | Vitest component tests |
-| `npm run test:e2e` | Browser flows a to p, mock API, desktop and phone |
+| `npm run test:e2e` | Browser flows a to p, mock API, desktop and phone (CI: nightly and by hand) |
+| `npm run test:e2e:smoke` | The 19 `@smoke` tests (CI: every push to main and pull request) |
 | `npm run lint`, `npm run typecheck`, `npm run build` | Gates of CI |
 | `node --experimental-strip-types scripts/mutation_6b12c.ts [--e2e]` | Break-and-restore of the 6b-12c changes |
 
@@ -2165,7 +2182,8 @@ The student chat frontend is built and tested against a mock API and real record
 | Marathi label review | **Owner** (not done; the production flag stays off) |
 | Owner `pg_dump` backup | **Owner** (not done) |
 | Pilot gates Q1, Q2, Q4, Q5, Q9 | **Open** (owner or client) |
-| CI e2e job and the router flags (B198) | Not done: next small step, 6b-12d |
+| Router future flags (B198) | Done in 6b-12d (two flags, no route differs, no allow-list left) |
+| CI job for the browser tests | Workflow written in 6b-12d (smoke on push and pull request, full nightly); **not yet run on GitHub**; making it a required status check is the owner's decision in GitHub settings (B207) |
 | Found in this step | The drawer focus bug of my first visibility fix (fixed in the step); B202 chip name (owner decision); B206 tenant colours |
 
 
