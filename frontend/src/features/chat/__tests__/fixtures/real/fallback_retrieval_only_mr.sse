@@ -1,0 +1,13 @@
+: SAMPLE DATA ONLY
+event: meta
+data: {"message_id":"00000000-0000-4000-8000-000000000001","user_message_id":"00000000-0000-4000-8000-000000000002","route":"rag","language":"mr"}
+
+event: token
+data: {"text":"मी आत्ता उत्तर लिहू शकत नाही. तुमच्या वर्गाच्या साहित्यातील हे भाग तुमच्या प्रश्नाशी सर्वात जास्त जुळले; ते तुमच्या प्रश्नाचे पूर्ण उत्तर देतीलच असे नाही.\n\n[S1] [S2] [S3]"}
+
+event: citations
+data: {"items":[{"label":"S1","document_title":"testing","location_kind":"section","page_start":null,"page_end":null,"heading_path":"Quadratic equations (SAMPLE material, made up for testing only) > मराठीत सारांश (वर्गसमीकरण)","snippet":"ax² + bx + c = 0 या स्वरूपातील समीकरणाला वर्गसमीकरण म्हणतात. वर्गसमीकरण सोडवण्याचे सूत्र वापरून त्याची मुळे मिळतात. b² − 4ac याला विवेचक म्हणतात. विवेचक शून्यापेक्षा मोठा असेल तर दोन वेगळी वास्तव मुळे मिळतात. विवेचक शून्य असेल तर एकच मूळ मिळते. विवेचक शून्यापेक्षा लहान असेल तर वास्तव मुळे नसतात."},{"label":"S2","document_title":"React notes","location_kind":"slide","page_start":46,"page_end":46,"heading_path":null,"snippet":"Interview questions\nREVISION\n• What is React and why is it used?\n• What is the difference between props and state?\n• What is JSX?\n• Why are keys required in lists?\n• What are Hooks and the Rules of Hooks?\n• When should you use useEffect?\n• Difference between useMemo and useCallback?\n• What is"},{"label":"S3","document_title":"Java notes Marathi","location_kind":"section","page_start":null,"page_end":null,"heading_path":"JavaScript Programming – Detailed Notes > Table of Contents","snippet":"1. [Introduction to JavaScript](#1-introduction-to-javascript) 2. [Running JavaScript](#2-running-javascript) 3. [Syntax, Comments, and Strict Mode](#3-syntax-comments-and-strict-mode) 4. [Variables and Data Types](#4-variables-and-data-types) 5. [Type Conversion and"}]}
+
+event: done
+data: {"outcome":"fallback_retrieval_only","partial":false,"usage":{"prompt_tokens":0,"completion_tokens":0,"estimated":false},"latency_ms":{"first_token":1483,"total":1483}}
+

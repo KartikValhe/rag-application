@@ -1,0 +1,7 @@
+: SAMPLE DATA ONLY
+event: meta
+data: {"message_id":"00000000-0000-4000-8000-000000000001","user_message_id":"00000000-0000-4000-8000-000000000002","route":"rag","language":"en"}
+
+event: error
+data: {"code":"internal_error","message":"Something went wrong. Please try again later.","partial":false}
+

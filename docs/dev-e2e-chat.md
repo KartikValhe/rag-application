@@ -592,3 +592,23 @@ With the backend stopped, open each of: Admin Users, Classes and Subjects, Teach
 ### 17f. What to send back
 
 For each check: pass or fail, and for a fail a screenshot. For 17b step 4 send what the admin screens show for that account (the roles of the user and whether the roster of the class lists them), without the e-mail address.
+
+---
+
+## 18. Recording a new real stream fixture (step 6b-3c)
+
+The nine real streams in `frontend/src/features/chat/__tests__/fixtures/real/` (table in its `README.md`) are the contract tests' proof that the production client works on real wire text. To add one, or to re-record one after the backend changes the wire format:
+
+1. **Demo data only.** Use the demo accounts and the sample documents (sections 1 to 6). Never record with a real student's account: the stream holds the answer and the source passages of real class material, and the scrubber is built for ids and file names, not for personal data.
+2. **Record it.** In a PowerShell window in `frontend\`, set `CHAT_E2E_EMAIL`, `CHAT_E2E_TENANT` and `CHAT_E2E_PASSWORD` yourself (never in the command line), then:
+   `node --experimental-strip-types scripts/stream_probe.ts --save --label real_my_case "your question"`
+   The raw wire text is saved to `%TEMP%\real_my_case.sse.txt` (the OS temp folder), or to the folder of `--save-dir`. The probe refuses a folder inside the repository and a file that already exists. The file starts with the comment line `: SAMPLE DATA ONLY`.
+3. **Check what it is.** Open the file in an editor (it is short): the last event is `done` with the outcome you wanted, or `error` with the code you wanted. A recording made while a provider key was wrong or the backend was half started is a stale recording: do not use it.
+4. **Scrub it.** Add the new row to `REAL_FIXTURES` in `scripts/scrub_sse_fixture_lib.ts` (name, raw file, outcome or code, language, date), then:
+   `node --experimental-strip-types scripts/scrub_sse_fixture.ts my_case [--from <folder of the raw file>] [--slug <a tenant slug in the text>]`
+   It reads only the files named in that table, from outside the repository, and writes `my_case.sse` into the fixtures folder. It prints numbers only: how many ids, e-mails, tokens, file names and slugs it replaced. It refuses anything that is not an event stream, a result over 6 KB, a value it cannot clean safely, and a fixture that already exists. `all` does the nine at once and writes nothing if one is refused.
+5. **Look at the result.** `git diff --no-index` the raw and the scrubbed file, or just read the scrubbed one: only ids, and where they were, an e-mail, a token, a file name or a tenant slug may differ from the raw file. Answer text and citation text are kept as recorded.
+6. **Register it.** Add the row to `REAL_TABLE` in `src/features/chat/__tests__/realFixtures.ts`, to the table in the fixtures `README.md`, and its expectations to `WANT` in `real_stream_contract.test.ts` and `SCREEN` in `real_stream_page.test.tsx`. Then `npm test` (the guard `real_fixture_guard.test.ts` checks every file of the folder: no e-mail, token, real id, file name or tenant slug; under 6 KB; it parses as a stream) and `node node_modules/vitest/vitest.mjs run src/features/chat/__tests__/real_stream_page.test.tsx`.
+7. **Never commit a raw recording.** Delete the `.sse.txt` file from the temp folder when you are done. `git status` must show only the `.sse` fixture, the README row and the test rows.
+
+To check that the replay tests still catch what they should, run `node --experimental-strip-types scripts/mutation_6b3c.ts` (break and restore, about 90 seconds; it refuses to start unless the replay suites are green).

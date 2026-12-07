@@ -1,0 +1,169 @@
+: SAMPLE DATA ONLY
+event: meta
+data: {"message_id":"00000000-0000-4000-8000-000000000001","user_message_id":"00000000-0000-4000-8000-000000000002","route":"rag","language":"en"}
+
+event: token
+data: {"text":"Enc"}
+
+event: token
+data: {"text":"apsulation"}
+
+event: token
+data: {"text":" is"}
+
+event: token
+data: {"text":" the"}
+
+event: token
+data: {"text":" object"}
+
+event: token
+data: {"text":"-"}
+
+event: token
+data: {"text":"or"}
+
+event: token
+data: {"text":"iented"}
+
+event: token
+data: {"text":" principle"}
+
+event: token
+data: {"text":" that"}
+
+event: token
+data: {"text":" keeps"}
+
+event: token
+data: {"text":" an"}
+
+event: token
+data: {"text":" object"}
+
+event: token
+data: {"text":"’s"}
+
+event: token
+data: {"text":" internal"}
+
+event: token
+data: {"text":" state"}
+
+event: token
+data: {"text":" protected"}
+
+event: token
+data: {"text":" while"}
+
+event: token
+data: {"text":" exposing"}
+
+event: token
+data: {"text":" controlled"}
+
+event: token
+data: {"text":" operations"}
+
+event: token
+data: {"text":" to"}
+
+event: token
+data: {"text":" interact"}
+
+event: token
+data: {"text":" with"}
+
+event: token
+data: {"text":" that"}
+
+event: token
+data: {"text":" state"}
+
+event: token
+data: {"text":"."}
+
+event: token
+data: {"text":" In"}
+
+event: token
+data: {"text":" Java"}
+
+event: token
+data: {"text":" this"}
+
+event: token
+data: {"text":" is"}
+
+event: token
+data: {"text":" typically"}
+
+event: token
+data: {"text":" done"}
+
+event: token
+data: {"text":" by"}
+
+event: token
+data: {"text":" declaring"}
+
+event: token
+data: {"text":" fields"}
+
+event: token
+data: {"text":" as"}
+
+event: token
+data: {"text":" private"}
+
+event: token
+data: {"text":" and"}
+
+event: token
+data: {"text":" providing"}
+
+event: token
+data: {"text":" public"}
+
+event: token
+data: {"text":" methods"}
+
+event: token
+data: {"text":" that"}
+
+event: token
+data: {"text":" enforce"}
+
+event: token
+data: {"text":" valid"}
+
+event: token
+data: {"text":" rules"}
+
+event: token
+data: {"text":" for"}
+
+event: token
+data: {"text":" accessing"}
+
+event: token
+data: {"text":" or"}
+
+event: token
+data: {"text":" modifying"}
+
+event: token
+data: {"text":" those"}
+
+event: token
+data: {"text":" fields"}
+
+event: token
+data: {"text":"[S1]"}
+
+event: citations
+data: {"items":[{"label":"S1","document_title":"Java","location_kind":"section","page_start":null,"page_end":null,"heading_path":"7. Object-Oriented Programming > 7.2 Encapsulation","snippet":"Encapsulation keeps an object's internal state protected and exposes controlled operations. Fields are often private, with public methods enforcing valid rules.\nclass BankAccount { private double balance; public void deposit(double amount) { if (amount > 0) balance += amount; } public double"}]}
+
+event: done
+data: {"outcome":"answered","partial":false,"usage":{"prompt_tokens":1689,"completion_tokens":84,"estimated":false},"latency_ms":{"first_token":2639,"total":2764}}
+

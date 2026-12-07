@@ -30,6 +30,29 @@ export const CITATIONS = [
   },
 ];
 
+// Shapes that the REAL recordings (fixtures/real, step 6b-3c) have and the first synthetic citations did not: a section citation
+// has no page numbers, a slide citation has numbers and no heading path, snippets hold line breaks and code.
+export const CITATIONS_REAL_SHAPE = [
+  {
+    label: "S1",
+    document_title: "Java",
+    location_kind: "section",
+    page_start: null,
+    page_end: null,
+    heading_path: "7. Object-Oriented Programming > 7.2 Encapsulation",
+    snippet: "Encapsulation keeps an object's internal state protected.\nclass BankAccount { private double balance; }",
+  },
+  {
+    label: "S2",
+    document_title: "React notes",
+    location_kind: "slide",
+    page_start: 46,
+    page_end: 46,
+    heading_path: null,
+    snippet: "Interview questions\nREVISION\n• What is JSX?",
+  },
+];
+
 // The server sends a fixed text in `error.message`. These sentinels stand in for it: they must never be shown.
 export const SERVER_MESSAGE_SENTINEL = "SERVER-MESSAGE-SENTINEL-must-not-be-shown";
 
@@ -55,6 +78,29 @@ export type StreamScript = string[];
 export const STREAMS = {
   answered: [wire.meta(), wire.token("A prop is an input"), wire.token(" [S1]"), wire.token(" and state is local [S2]."), wire.citations(), wire.done("answered")],
   not_found: [wire.meta(), wire.token(REFUSAL_TEXT), wire.done("not_found")],
+  // As recorded (6b-3c): tokens cut inside words, the label glued to the word (no space), no period after it, real-shaped citations.
+  answered_real_shape: [
+    wire.meta(),
+    wire.token("Enc"),
+    wire.token("apsulation"),
+    wire.token(" keeps"),
+    wire.token(" state"),
+    wire.token(" private"),
+    wire.token("."),
+    wire.token(" It"),
+    wire.token(" exposes"),
+    wire.token(" methods"),
+    wire.token("[S1]"),
+    wire.token(" and"),
+    wire.token(" slides"),
+    wire.token("[S2]"),
+    wire.citations(CITATIONS_REAL_SHAPE),
+    wire.done("answered"),
+  ],
+  // As recorded: a replace right after meta, with no token before it.
+  refused_replace_only: [wire.meta(), wire.replace(REFUSAL_TEXT, "refused_by_model"), wire.done("refused_by_model")],
+  // As recorded: Devanagari text, tokens cut between a letter and its vowel sign, the label glued to the word.
+  answered_marathi: [wire.meta({ language: "mr" }), wire.token("ज"), wire.token("ावा"), wire.token(" ही"), wire.token(" भाषा"), wire.token(" आहे"), wire.token("[S1]"), wire.citations(CITATIONS_REAL_SHAPE.slice(0, 1)), wire.done("answered")],
   refused_by_model: [wire.meta(), wire.token("Props are inputs."), wire.token(" Nothing cited."), wire.replace(REFUSAL_TEXT, "refused_by_model"), wire.done("refused_by_model")],
   no_valid_citations: [wire.meta(), wire.token("Props are inputs."), wire.replace(REFUSAL_TEXT, "no_valid_citations"), wire.done("no_valid_citations")],
   fallback_retrieval_only: [wire.meta(), wire.token(FALLBACK_SENTENCE), wire.citations(), wire.done("fallback_retrieval_only")],

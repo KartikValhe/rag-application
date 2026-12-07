@@ -1,0 +1,10 @@
+: SAMPLE DATA ONLY
+event: meta
+data: {"message_id":"00000000-0000-4000-8000-000000000001","user_message_id":"00000000-0000-4000-8000-000000000002","route":"rag","language":"en"}
+
+event: replace
+data: {"text":"I couldn't find this in your class material. Try asking in a different way, or ask your teacher.","outcome":"refused_by_model"}
+
+event: done
+data: {"outcome":"refused_by_model","partial":false,"usage":{"prompt_tokens":1610,"completion_tokens":47,"estimated":false},"latency_ms":{"first_token":2344,"total":2344}}
+

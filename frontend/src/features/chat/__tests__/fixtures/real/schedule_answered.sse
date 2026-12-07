@@ -1,0 +1,10 @@
+: SAMPLE DATA ONLY
+event: meta
+data: {"message_id":"00000000-0000-4000-8000-000000000001","user_message_id":"00000000-0000-4000-8000-000000000002","route":"schedule","language":"en"}
+
+event: token
+data: {"text":"Next lecture: Tuesday 2026-12-01\n- 09:00-10:00 Mathematics (Class 10-A), room Room 101, Prof. Smith (tenant-a)"}
+
+event: done
+data: {"outcome":"schedule_answered","partial":false,"usage":{"prompt_tokens":0,"completion_tokens":0,"estimated":false},"latency_ms":{"first_token":1188,"total":1188}}
+

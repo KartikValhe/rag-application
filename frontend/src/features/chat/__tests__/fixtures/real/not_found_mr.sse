@@ -1,0 +1,10 @@
+: SAMPLE DATA ONLY
+event: meta
+data: {"message_id":"00000000-0000-4000-8000-000000000001","user_message_id":"00000000-0000-4000-8000-000000000002","route":"rag","language":"mr"}
+
+event: token
+data: {"text":"हे तुमच्या वर्गाच्या साहित्यात सापडले नाही. प्रश्न वेगळ्या शब्दांत विचारा किंवा तुमच्या शिक्षकांना विचारा."}
+
+event: done
+data: {"outcome":"not_found","partial":false,"usage":{"prompt_tokens":0,"completion_tokens":0,"estimated":false},"latency_ms":{"first_token":1561,"total":1561}}
+

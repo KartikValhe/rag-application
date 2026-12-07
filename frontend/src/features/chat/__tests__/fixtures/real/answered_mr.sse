@@ -1,0 +1,247 @@
+: SAMPLE DATA ONLY
+event: meta
+data: {"message_id":"00000000-0000-4000-8000-000000000001","user_message_id":"00000000-0000-4000-8000-000000000002","route":"rag","language":"mr"}
+
+event: token
+data: {"text":"Java"}
+
+event: token
+data: {"text":" ही"}
+
+event: token
+data: {"text":" एक"}
+
+event: token
+data: {"text":" उच्च"}
+
+event: token
+data: {"text":"-"}
+
+event: token
+data: {"text":"स्त"}
+
+event: token
+data: {"text":"री"}
+
+event: token
+data: {"text":"य"}
+
+event: token
+data: {"text":","}
+
+event: token
+data: {"text":" वर्ग"}
+
+event: token
+data: {"text":"-"}
+
+event: token
+data: {"text":"आ"}
+
+event: token
+data: {"text":"ध"}
+
+event: token
+data: {"text":"ारित"}
+
+event: token
+data: {"text":","}
+
+event: token
+data: {"text":" सर्व"}
+
+event: token
+data: {"text":"स"}
+
+event: token
+data: {"text":"ाध"}
+
+event: token
+data: {"text":"ारण"}
+
+event: token
+data: {"text":" उद्द"}
+
+event: token
+data: {"text":"ेश"}
+
+event: token
+data: {"text":"ाची"}
+
+event: token
+data: {"text":" प्र"}
+
+event: token
+data: {"text":"ोग"}
+
+event: token
+data: {"text":"्र"}
+
+event: token
+data: {"text":"ॅ"}
+
+event: token
+data: {"text":"म"}
+
+event: token
+data: {"text":"िंग"}
+
+event: token
+data: {"text":" भाषा"}
+
+event: token
+data: {"text":" आहे"}
+
+event: token
+data: {"text":","}
+
+event: token
+data: {"text":" जी"}
+
+event: token
+data: {"text":" ब"}
+
+event: token
+data: {"text":"ॅ"}
+
+event: token
+data: {"text":"क"}
+
+event: token
+data: {"text":"ए"}
+
+event: token
+data: {"text":"ंड"}
+
+event: token
+data: {"text":" सिस्टम"}
+
+event: token
+data: {"text":","}
+
+event: token
+data: {"text":" ए"}
+
+event: token
+data: {"text":"ंटर"}
+
+event: token
+data: {"text":"प्र"}
+
+event: token
+data: {"text":"ाइ"}
+
+event: token
+data: {"text":"झ"}
+
+event: token
+data: {"text":" अ"}
+
+event: token
+data: {"text":"ॅ"}
+
+event: token
+data: {"text":"प"}
+
+event: token
+data: {"text":"्ल"}
+
+event: token
+data: {"text":"िक"}
+
+event: token
+data: {"text":"ेश"}
+
+event: token
+data: {"text":"न्स"}
+
+event: token
+data: {"text":","}
+
+event: token
+data: {"text":" Android"}
+
+event: token
+data: {"text":" विकास"}
+
+event: token
+data: {"text":","}
+
+event: token
+data: {"text":" ड"}
+
+event: token
+data: {"text":"ेस"}
+
+event: token
+data: {"text":"्क"}
+
+event: token
+data: {"text":"ट"}
+
+event: token
+data: {"text":"ॉप"}
+
+event: token
+data: {"text":" साध"}
+
+event: token
+data: {"text":"ने"}
+
+event: token
+data: {"text":" आणि"}
+
+event: token
+data: {"text":" मोठ"}
+
+event: token
+data: {"text":"्या"}
+
+event: token
+data: {"text":" प्रमाण"}
+
+event: token
+data: {"text":"ातील"}
+
+event: token
+data: {"text":" सेवा"}
+
+event: token
+data: {"text":" य"}
+
+event: token
+data: {"text":"ांस"}
+
+event: token
+data: {"text":"ाठी"}
+
+event: token
+data: {"text":" व्यापक"}
+
+event: token
+data: {"text":"प"}
+
+event: token
+data: {"text":"णे"}
+
+event: token
+data: {"text":" वाप"}
+
+event: token
+data: {"text":"र"}
+
+event: token
+data: {"text":"ली"}
+
+event: token
+data: {"text":" जाते"}
+
+event: token
+data: {"text":"[S1]"}
+
+event: citations
+data: {"items":[{"label":"S1","document_title":"Java","location_kind":"section","page_start":null,"page_end":null,"heading_path":"1. Introduction to Java and the Java Platform","snippet":"Java is a high-level, class-based, general-purpose programming language. It is widely used for backend systems, enterprise applications, Android-related development, desktop tools, and large-scale services."}]}
+
+event: done
+data: {"outcome":"answered","partial":false,"usage":{"prompt_tokens":1330,"completion_tokens":127,"estimated":false},"latency_ms":{"first_token":2250,"total":2421}}
+
