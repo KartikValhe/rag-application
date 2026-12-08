@@ -1,6 +1,6 @@
 # Frontend
 
-React 18 + Vite + TypeScript + Tailwind. Run everything from this folder. The project README (`../README.md`) has the demo accounts, ports and the backend setup.
+React 18 + Vite + TypeScript + Tailwind. Run everything from this folder. The project README (`../README.md`) has the quick start, the ports, where the demo accounts are and the backend setup.
 
 ## What this app is
 
@@ -39,7 +39,7 @@ Also: `sse/` (incremental SSE parser), `session/` (clean-up at logout), `limits/
 
 ## Commands and CI checks
 
-CI (`.github/workflows/ci.yml`) runs, in this order: `npm run lint`, `npm test`, `npm run test:components`, `npm run typecheck`, `npm run build`. Make all five green before reporting. A second workflow, `.github/workflows/frontend-e2e.yml`, runs the browser tests (next section); it does not change `ci.yml`.
+CI (`.github/workflows/ci.yml`, job "Frontend Typecheck & Build", Node 22) runs, in this order: `npm run lint`, `npm test`, `npm run test:components`, `npm run typecheck`, `npm run build`. Make all five green before reporting. A second workflow, `.github/workflows/frontend-e2e.yml`, runs the browser tests (next section); it does not change `ci.yml`.
 
 | Command | Does |
 | :--- | :--- |
@@ -61,7 +61,7 @@ CI (`.github/workflows/ci.yml`) runs, in this order: `npm run lint`, `npm test`,
 - **Smoke** (`npm run test:e2e:smoke`, config `playwright.smoke.config.ts`): the tests whose title carries `@smoke` (16 on the desktop project; 3 more on the phone project, the ones that also carry `@smoke-phone`). `e2e/__tests__/smoke_list.test.ts` fails if a tag is lost or the counts change; change its table in the same commit when you change the set on purpose.
 - **Full** (`npm run test:e2e`): every flow, desktop and phone projects (13 to 30 minutes depending on the machine, backlog B210).
 - Both start the mock API and Vite themselves, use one worker (the mock keeps one shared state) and fail on any console warning or error. Run from `frontend/` after `npm ci` and `npx playwright install chromium`.
-- **In CI** (`frontend-e2e.yml`, read-only token, no secrets): the smoke job on every push to main and pull request; the full job nightly (02:17 UTC) and on "Run workflow". Making the smoke job a required status check is a GitHub setting (owner).
+- **In CI** (`frontend-e2e.yml`, read-only token, no secrets): the job "Frontend E2E Smoke (Chromium)" on every push to main and pull request (15 minute limit); "Frontend E2E Full (Chromium)" nightly (02:17 UTC) and on "Run workflow" (60 minute limit). The workflow was written in 6b-12d and had not yet run on GitHub when the Phase 6 exit checklist was written (B207). Making the smoke job a required status check is a GitHub setting (owner).
 - **After a failure**: open the run on GitHub, then Artifacts at the bottom of the run page: `e2e-smoke-results` or `e2e-full-results` (kept 7 days, only on failure; mock data only). Unzip it, then `npx playwright show-trace <folder>/artifacts/<test>/trace.zip`, or `npx playwright show-report e2e-results/report`.
 
 Development scripts (not part of the app; they use the real backend and never print secrets):
@@ -69,6 +69,21 @@ Development scripts (not part of the app; they use the real backend and never pr
 - `node --experimental-strip-types scripts/sse_check.ts "question"`: checks whether a proxy buffers the stream (see the last section).
 
 Both read the login only from `CHAT_E2E_EMAIL`, `CHAT_E2E_TENANT` and `CHAT_E2E_PASSWORD` (there is no password option, a command line ends up in the shell history).
+
+### Recorded stream fixtures and the scrubber
+
+The contract tests replay nine real chat streams in `src/features/chat/__tests__/fixtures/real/` (its `README.md` lists them). A raw recording is never committed: record with `scripts/stream_probe.ts --save` (demo data only), then run `node --experimental-strip-types scripts/scrub_sse_fixture.ts <name>` (or `all`). It replaces ids, e-mail addresses, tokens, file names and tenant slugs and writes only into the fixtures folder. Never edit a fixture by hand. The browser tests play the same recordings from their mock API (`e2e/mock-api/`).
+
+### Accessibility checks
+
+Flows k to p of the browser suite (6b-12c, `e2e/flows/`) check: an axe-core scan of every chat screen (WCAG 2.2 A and AA plus best practice, colour contrast on), keyboard use, headings and landmarks, reflow at 320 px and 200 % zoom, 44 px touch targets on the phone project, and reduced motion. The one known finding the scan lets through is B202 (the source chip's accessible name), listed in `e2e/support/a11y.ts` and pinned by `e2e/__tests__/a11y_known.test.ts`. B202 to B206 are open in `../docs/backlog.md`.
+
+## Design rules
+
+Mobile first (checks at 375 px, 768 px and 1280 px). Every control is at least 44 px high and wide on coarse pointers (`@media (pointer: coarse)` in `src/styles/theme.css`). Tables become stacked cards on a phone (`Table.tsx`). Modals are bottom sheets on a phone. `npm run check:styles` (part of `npm run lint` and CI) enforces these:
+
+- No inline `style=` props and no direct `element.style` changes. Lock page scroll with the `.body-scroll-lock` class through the `useScrollLock` hook.
+- No hard-coded hex colours in components. They are allowed only in `src/styles/theme.css`, `src/features/branding/utils/tokens.ts` and `src/features/branding/types.ts`. Use the semantic Tailwind tokens, which come from the per-school branding tokens.
 
 ## Environment variables
 
