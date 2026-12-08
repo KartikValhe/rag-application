@@ -1,0 +1,98 @@
+# infra/docker-compose.prod.yml
+# Production stack for one GCP VM. Run from the infra/ folder:
+#   docker compose -f docker-compose.prod.yml up -d
+# Only Caddy is reachable from the internet (ports 80/443). Postgres, Redis, the API and Mailpit
+# have NO public ports: they talk to each other on Docker's private network only.
+name: syllabot
+
+services:
+  postgres:
+    image: pgvector/pgvector:0.8.7-pg16-bookworm   # same image as dev
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?run ./make-env.sh first}
+      POSTGRES_DB: ragplatform                     # init.sql connects to this name
+    volumes:
+      - ./postgres/init.sql:/docker-entrypoint-initdb.d/init.sql:ro   # schema, extensions, DB roles (first start only)
+      - pgdata:/var/lib/postgresql/data                               # the database itself: NEVER delete this volume
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d ragplatform"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD:?run ./make-env.sh first}
+    # appendonly = keep data across restarts; requirepass = the backend refuses to start without it outside dev
+    command: ["sh", "-c", "exec redis-server --appendonly yes --requirepass \"$$REDIS_PASSWORD\""]
+    volumes:
+      - redisdata:/data
+    healthcheck:
+      test: ["CMD-SHELL", "redis-cli -a \"$$REDIS_PASSWORD\" --no-auth-warning ping | grep -q PONG"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  mailpit:
+    # Catches every email (invites, verification, password reset) instead of sending it.
+    # No domain = no real email sending, so you read the emails in Mailpit's web UI through an SSH tunnel.
+    image: axllent/mailpit:latest
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:8025:8025"   # bound to the VM's localhost only, never public
+
+  api:
+    build: ../backend
+    restart: unless-stopped
+    env_file: .env
+    # No --reload in production. --proxy-headers: trust Caddy's X-Forwarded-* (safe: only Caddy can reach port 8000).
+    command: ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000",
+              "--proxy-headers", "--forwarded-allow-ips", "*"]
+    volumes:
+      - uploads:/app/uploads             # public branding media (logos, favicons)
+      - docstore:/data/documents         # private uploaded documents (shared with the worker)
+      - models:/models:ro                # embedding model, read-only
+    depends_on:
+      postgres: {condition: service_healthy}
+      redis: {condition: service_healthy}
+
+  worker:
+    # The ingestion worker: without it uploads stay "Waiting" forever.
+    build: ../backend
+    restart: unless-stopped
+    env_file: [.env, .env.worker]        # .env.worker holds the chat-maintenance DB login (worker only, never the API)
+    command: ["python", "-m", "app.workers.ingest"]
+    volumes:
+      - docstore:/data/documents
+      - models:/models:ro
+    depends_on:
+      postgres: {condition: service_healthy}
+      redis: {condition: service_healthy}
+
+  caddy:
+    # Web server: serves the React build, forwards /api to FastAPI, gets free HTTPS certificates automatically.
+    image: caddy:2
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - ../frontend/dist:/srv:ro          # the built React app (npm run build output)
+      - caddy_data:/data                  # certificates: keep this volume
+      - caddy_config:/config
+    depends_on:
+      - api
+
+volumes:
+  pgdata:
+  redisdata:
+  uploads:
+  docstore:
+  models:
+  caddy_data:
+  caddy_config:
