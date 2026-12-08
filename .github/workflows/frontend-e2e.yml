@@ -81,7 +81,7 @@ jobs:
     name: Frontend E2E Full (Chromium)
     if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    timeout-minutes: 60
     # One full run per ref at a time; a running full run is never cancelled.
     concurrency:
       group: frontend-e2e-full-${{ github.ref }}

@@ -33,7 +33,7 @@ test("smoke runs the smoke script, the nightly runs the full one, both with a ti
   assert.match(smoke, /timeout-minutes: 15\n/);
   assert.match(smoke, /cancel-in-progress: true/);
   assert.match(full, /run: npm run test:e2e\n/);
-  assert.match(full, /timeout-minutes: 40\n/);
+  assert.match(full, /timeout-minutes: 60\n/);
   assert.match(full, /cancel-in-progress: false/);
   assert.notEqual(/group: (.*)\n/.exec(smoke)?.[1], /group: (.*)\n/.exec(full)?.[1], "the two jobs use different concurrency groups");
 });

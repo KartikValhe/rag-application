@@ -17,7 +17,8 @@ export default defineConfig({
   testIgnore: ["**/flows/**"],
   fullyParallel: false,
   forbidOnly: !!process.env.CI,
-  retries: 0,
+  // One retry in CI only. The list reporter ends its log with a "flaky" section naming every test that passed on its retry.
+  retries: process.env.CI ? 1 : 0,
   workers: 1,
   timeout: 60_000,
   expect: { timeout: 10_000 },

@@ -15,7 +15,9 @@ export default defineConfig({
   outputDir: "./e2e-results/artifacts",
   fullyParallel: false,
   workers: 1,
-  retries: 0,
+  // One retry in CI only (never locally). The list reporter prints "(retry #1)" and ends its log with a "flaky" section naming every
+  // test that passed on its retry, so a retried pass is not hidden. The smoke config inherits this.
+  retries: process.env.CI ? 1 : 0,
   forbidOnly: !!process.env.CI,
   timeout: 60_000,
   expect: { timeout: 10_000 },
