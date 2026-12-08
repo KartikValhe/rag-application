@@ -260,6 +260,13 @@ async def login_user(
                 "message": "This account has been deactivated.",
             },
         )
+    if user.status != "active":
+        # Anything else (a deleted account) is refused like a wrong password: it does not say that it ever existed.
+        await _record_login_failure(tenant_id, email, ip=client_ip)
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail={"code": "invalid_credentials", "message": "Invalid email or password."},
+        )
 
     # Rehash password if argon2 params were updated.
     if password_needs_rehash(user.password_hash):
@@ -498,6 +505,12 @@ async def verify_email(*, raw_token: str, db: AsyncSession) -> User:
         )
     )
     user = user_result.scalar_one()
+    if user.status == "deleted":
+        # A leftover token must never bring a deleted account back.
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail={"code": "invalid_token", "message": "Link is invalid or has expired."},
+        )
     await db.execute(
         update(User)
         .where(User.tenant_id == user.tenant_id, User.id == user.id)
@@ -519,8 +532,8 @@ async def request_password_reset(
     """
     result = await db.execute(select(User).where(User.email == email.lower()))
     user = result.scalar_one_or_none()
-    if user is None:
-        return  # Silently ignore unknown email.
+    if user is None or user.status == "deleted":
+        return  # Silently ignore unknown email (and a deleted account's placeholder address).
 
     raw_token = generate_email_token()
     # Remove any existing reset tokens for this user.
@@ -572,7 +585,11 @@ async def reset_password(*, raw_token: str, new_password: str, db: AsyncSession)
         )
     await db.execute(
         update(User)
-        .where(User.tenant_id == token_row.tenant_id, User.id == token_row.user_id)
+        .where(
+            User.tenant_id == token_row.tenant_id,
+            User.id == token_row.user_id,
+            User.status != "deleted",
+        )
         .values(password_hash=hash_password(new_password))
     )
     # Revoke all refresh tokens (session reset after password change).

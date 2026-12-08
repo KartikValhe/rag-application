@@ -6,6 +6,8 @@ Tenant-admin routes.  All routes require is_admin=True on the current user.
 Routes:
   GET    /admin/users
   PATCH  /admin/users/{user_id}/deactivate
+  POST   /admin/users/{user_id}/activate
+  DELETE /admin/users/{user_id}            (soft delete with anonymisation)
   POST   /admin/users/invite
   GET    /admin/invitations/accept   (public — no auth, token in query param)
   POST   /admin/users/import
@@ -31,7 +33,7 @@ from app.db.models.tenant import Tenant
 from app.db.models.user import User
 from app.services.audit import record_audit_event
 from app.services.invitation import accept_invitation, bulk_import_users, create_invitation
-from app.services.rbac import deactivate_user_safely
+from app.services.rbac import activate_user, deactivate_user_safely, delete_user_safely
 
 router = APIRouter(prefix="/admin", tags=["admin"])
 
@@ -111,16 +113,16 @@ async def list_users(
     skip: int = Query(0, ge=0),
     limit: int = Query(50, ge=1, le=200),
 ) -> UserListResponse:
-    """List all users in this tenant."""
-    query = select(User).where(User.tenant_id == admin.tenant_id)
-    if status_filter:
-        query = query.where(User.status == status_filter)
+    """
+    List the users of this tenant. Deleted (anonymised) users are hidden unless status_filter=deleted asks for them.
+    """
+    # One condition for the page and for the total, so the two always agree.
+    status_condition = User.status == status_filter if status_filter else User.status != "deleted"
+    query = select(User).where(User.tenant_id == admin.tenant_id, status_condition)
     result = await db.execute(query.offset(skip).limit(limit))
     users = result.scalars().all()
     # Total count without pagination.
-    count_stmt = select(func.count()).select_from(User).where(User.tenant_id == admin.tenant_id)
-    if status_filter:
-        count_stmt = count_stmt.where(User.status == status_filter)
+    count_stmt = select(func.count()).select_from(User).where(User.tenant_id == admin.tenant_id, status_condition)
     count_result = await db.execute(count_stmt)
     total = count_result.scalar_one()
     return UserListResponse(
@@ -143,6 +145,48 @@ async def deactivate_user(
         db=db,
     )
     return _to_user_response(user)
+
+
+@router.post("/users/{user_id}/activate", response_model=UserResponse, dependencies=[Depends(require("user:manage"))])
+async def activate_user_route(
+    user_id: uuid.UUID,
+    request: Request,
+    admin: AdminUser,
+    db: TenantDB,
+) -> UserResponse:
+    """Activate a deactivated user again. Old sessions stay revoked: the user logs in again."""
+    user = await activate_user(
+        tenant_id=admin.tenant_id,
+        caller=admin,
+        target_user_id=user_id,
+        request=request,
+        db=db,
+    )
+    return _to_user_response(user)
+
+
+@router.delete(
+    "/users/{user_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+    dependencies=[Depends(require("user:manage"))],
+)
+async def delete_user_route(
+    user_id: uuid.UUID,
+    request: Request,
+    admin: AdminUser,
+    db: TenantDB,
+) -> None:
+    """
+    Delete a user: soft delete with anonymisation. The row stays so the audit log and uploaded documents stay valid;
+    name, e-mail, password, sessions, roles, enrolments and assignments are removed.
+    """
+    await delete_user_safely(
+        tenant_id=admin.tenant_id,
+        caller=admin,
+        target_user_id=user_id,
+        request=request,
+        db=db,
+    )
 
 
 @router.post("/users/invite", response_model=InviteResponse, status_code=status.HTTP_201_CREATED, dependencies=[Depends(require("user:manage"))])

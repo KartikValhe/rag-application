@@ -508,3 +508,68 @@ Configure and read tenant timezone validated against standard IANA names (`zonei
   - `403 Forbidden`: `permission_denied` (callers without `settings:manage`, including teachers, students and users who only hold `branding:manage`).
   - `422 Unprocessable Content`: `invalid_timezone` (rejected if not present in `zoneinfo.available_timezones()`).
 
+## 7. Tenant User Lifecycle Endpoints
+
+Manage the users of the caller's own tenant. Every route needs a tenant access token of an admin (`is_admin`) and the permission `user:manage`. The tenant comes from the token. A user id that does not exist and a user id of another tenant give the **same** `404 user_not_found` (row level security hides the other tenant's rows), so ids cannot be probed.
+
+A user has one status: `pending` (waiting for approval), `active`, `deactivated` (switched off by an admin, can be activated again) or `deleted` (anonymised, final). The status is in every `UserResponse`, so a client can choose the button: **Activate** for `deactivated`, **Deactivate** and **Delete** for `active`, **Delete** for `pending`, nothing for `deleted`.
+
+`UserResponse` (the same for list, deactivate and activate):
+```json
+{
+  "id": "6f1c0d52-0f7e-4c2e-9a53-3a2f5b1f1d11",
+  "email": "teacher@school.example",
+  "full_name": "Asha Rao",
+  "is_admin": false,
+  "status": "deactivated",
+  "created_at": "2026-12-08 09:30:00+00:00"
+}
+```
+
+### 7.1 List Users
+
+- **Route**: `GET /api/v1/admin/users?status_filter=&skip=0&limit=50`
+- **Permission**: `user:manage`
+- **Response Model**: `UserListResponse` (HTTP 200): `{"items": [UserResponse], "total": 0}`
+- Deleted users are **hidden by default**, in both `items` and `total`. `status_filter=deleted` lists them (their name is `Deleted user` and their e-mail a placeholder); any other `status_filter` value lists that status only.
+
+### 7.2 Deactivate a User
+
+- **Route**: `PATCH /api/v1/admin/users/{user_id}/deactivate`
+- **Permission**: `user:manage`
+- **Response Model**: `UserResponse` (HTTP 200, `status: "deactivated"`)
+- **Effect**: the user cannot log in (`403 account_deactivated`) and every refresh token is removed. An access token that is still valid is refused at the next request (the user is read on every request), so the effect is immediate.
+- **Audited**: `user:deactivate`.
+- **Error Codes**:
+  - `400 Bad Request`: `cannot_deactivate_self` (an admin cannot deactivate themselves); `last_admin_protection` (the last active tenant admin cannot be deactivated).
+  - `404 Not Found`: `user_not_found`.
+  - `409 Conflict`: `user_deleted` (a deleted user cannot be deactivated, so it can never come back through activate).
+
+### 7.3 Activate a User
+
+- **Route**: `POST /api/v1/admin/users/{user_id}/activate`
+- **Permission**: `user:manage` (the same as deactivate)
+- **Request Body**: none
+- **Response Model**: `UserResponse` (HTTP 200, `status: "active"`)
+- **Effect**: only a `deactivated` user can be activated. The refresh tokens removed by the deactivation are **not** brought back and no session is created: the user logs in again with the same password. The admin flag and the roles the user held are unchanged by deactivate and activate.
+- **Audited**: `user:activate` (actor and target ids; no personal data).
+- **Error Codes**:
+  - `404 Not Found`: `user_not_found`.
+  - `409 Conflict`: `user_not_deactivated` (the user is `active` or `pending`); `user_deleted` (a deleted user never comes back).
+
+### 7.4 Delete a User
+
+- **Route**: `DELETE /api/v1/admin/users/{user_id}`
+- **Permission**: `user:manage`
+- **Response**: `204 No Content`
+- **Effect**: soft delete with anonymisation, in one transaction. The row stays, so the audit log, the documents the user uploaded and every other foreign key stay valid. The row is changed to: `status = "deleted"`, `full_name = "Deleted user"`, `email = "deleted-<user id>@deleted.invalid"` (a reserved, non-routable address, unique per user, so the real address can be registered or invited again), no password, no admin flag. These are removed: refresh tokens, e-mail tokens (verify and reset), role assignments, class enrolments and teacher assignments. Invitations that were sent to the old address are cancelled (if pending) and lose the address.
+- **Documents**: documents and versions the user uploaded **stay**, published or not; their author stays by id (`created_by`, `uploaded_by`), and the name shown for that id becomes `Deleted user`.
+- **Not removed**: older audit log rows are append-only and are not rewritten (some old events, for example `enrollment:create`, carry the e-mail in their details); chat conversations of the user stay until the tenant's chat retention removes them (anonymising them is planned for Phase 9, see `docs/phase6-plan.md`). The deleted user cannot reach either.
+- **Final**: a deleted user cannot log in or refresh, cannot be activated or deactivated, cannot be enrolled, assigned to a class or given a role, and a reset or verify link cannot bring it back.
+- **Audited**: `user:delete`. The event holds the actor id, the target id and `{"status": "deleted"}`; no name, no e-mail.
+- **Error Codes**:
+  - `400 Bad Request`: `cannot_delete_self` (an admin cannot delete themselves); `last_admin_protection` (the last active tenant admin cannot be deleted).
+  - `404 Not Found`: `user_not_found` (unknown id, an id of another tenant, or a platform admin id: platform accounts are in a different table and are not reachable through the tenant routes).
+  - `409 Conflict`: `user_already_deleted`.
+- Two admins who delete each other at the same moment cannot leave the tenant without an admin: the last-admin check and the change run under a per-tenant lock, so the second request waits and counts again.
+

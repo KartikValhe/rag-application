@@ -30,14 +30,16 @@ class User(Base):
     status values:
       pending    — registered via `approval` mode; waiting for admin approval.
       active     — can log in.
-      deactivated — soft-deleted; cannot log in.
+      deactivated — switched off by an admin; cannot log in; an admin can activate it again.
+      deleted     — soft-deleted and anonymised (migration 0015); the row stays so foreign keys stay valid.
+                    Final: it cannot log in, be activated, enrolled or given a role.
     """
     __tablename__ = "users"
     __table_args__ = (
         # email unique within a tenant (the same address is allowed across tenants).
         UniqueConstraint("tenant_id", "email", name="users_tenant_email_uq"),
         CheckConstraint(
-            "status IN ('pending', 'active', 'deactivated')",
+            "status IN ('pending', 'active', 'deactivated', 'deleted')",
             name="users_status_check",
         ),
         {"schema": "app"},

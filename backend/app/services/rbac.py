@@ -6,19 +6,21 @@ Role-Based Access Control and Privilege Escalation Prevention.
 Rules enforced:
   1. Nobody can grant or assign permissions they do not possess.
   2. System roles (tenant_admin, teacher, student) cannot be modified or deleted.
-  3. The last active tenant admin cannot be removed, unassigned, or deactivated.
+  3. The last active tenant admin cannot be removed, unassigned, deactivated, or deleted.
   4. All mutations record audit log entries with sanitized details.
 """
 
 import uuid
+from datetime import UTC, datetime
 from typing import Any
 
 from fastapi import HTTPException, Request, status
-from sqlalchemy import delete, func, select
+from sqlalchemy import case, delete, func, select, text, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.authz import ALL_SYSTEM_PERMISSIONS, load_user_permissions
-from app.db.models.auth import RefreshToken
+from app.db.models.academic import Enrollment, TeacherAssignment
+from app.db.models.auth import EmailToken, Invitation, RefreshToken
 from app.db.models.rbac import Permission, Role, RolePermission, UserRole
 from app.db.models.user import User
 from app.services.audit import record_audit_event
@@ -336,11 +338,8 @@ async def assign_user_role(
         select(User).where(User.tenant_id == tenant_id, User.id == target_user_id)
     )
     target_user = user_res.scalar_one_or_none()
-    if target_user is None:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail={"code": "user_not_found", "message": "User not found."},
-        )
+    if target_user is None or target_user.status == "deleted":
+        raise _user_not_found()
 
     # 2. Target role exists
     role_res = await db.execute(
@@ -456,6 +455,88 @@ async def remove_user_role(
     )
 
 
+DELETED_USER_NAME = "Deleted user"
+# .invalid is reserved (RFC 2606): the address can never be routed, so nothing is ever sent to it.
+DELETED_EMAIL_DOMAIN = "deleted.invalid"
+
+
+def deleted_user_email(user_id: uuid.UUID) -> str:
+    """The placeholder address of a deleted user. Unique per user id, so the real address can be used again."""
+    return f"deleted-{user_id}@{DELETED_EMAIL_DOMAIN}"
+
+
+def _user_not_found() -> HTTPException:
+    """The one 404 for 'no such user' and 'a user of another tenant' (row level security hides the latter)."""
+    return HTTPException(
+        status_code=status.HTTP_404_NOT_FOUND,
+        detail={"code": "user_not_found", "message": "User not found."},
+    )
+
+
+def _user_deleted() -> HTTPException:
+    return HTTPException(
+        status_code=status.HTTP_409_CONFLICT,
+        detail={"code": "user_deleted", "message": "This user has been deleted."},
+    )
+
+
+async def _load_target_for_update(tenant_id: uuid.UUID, user_id: uuid.UUID, db: AsyncSession) -> User:
+    """
+    The target user of a lifecycle action, row-locked so two admins acting on the same user take turns (the second one
+    re-reads the committed status). A missing row, or a row of another tenant, is the same 404.
+    """
+    res = await db.execute(
+        select(User).where(User.tenant_id == tenant_id, User.id == user_id).with_for_update()
+    )
+    user = res.scalar_one_or_none()
+    if user is None:
+        raise _user_not_found()
+    return user
+
+
+async def _is_tenant_admin(tenant_id: uuid.UUID, user: User, db: AsyncSession) -> bool:
+    """True when the user has the is_admin flag or holds the tenant_admin role."""
+    if user.is_admin:
+        return True
+    admin_role_id = (
+        await db.execute(select(Role.id).where(Role.tenant_id == tenant_id, Role.name == "tenant_admin"))
+    ).scalar_one_or_none()
+    if admin_role_id is None:
+        return False
+    held = await db.execute(
+        select(UserRole).where(
+            UserRole.tenant_id == tenant_id,
+            UserRole.user_id == user.id,
+            UserRole.role_id == admin_role_id,
+        )
+    )
+    return held.scalar_one_or_none() is not None
+
+
+async def _refuse_if_last_active_admin(
+    *, tenant_id: uuid.UUID, target: User, verb: str, db: AsyncSession
+) -> None:
+    """
+    Last-admin protection for deactivate and delete. It protects ACTIVE admins only: a user that is already
+    deactivated is not counted, so removing it can never leave the tenant without an admin.
+
+    The count and the change must not race: two admins removing each other at the same moment would both see "two
+    admins" and leave none. A transaction-scoped advisory lock per tenant makes the second one wait for the first to
+    commit, so it counts again with the committed result.
+    """
+    if target.status != "active" or not await _is_tenant_admin(tenant_id, target, db):
+        return
+    await db.execute(
+        text("SELECT pg_advisory_xact_lock(hashtextextended(:key, 0))"),
+        {"key": f"tenant-admins:{tenant_id}"},
+    )
+    if await count_active_tenant_admins(tenant_id, db) <= 1:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail={"code": "last_admin_protection", "message": f"Cannot {verb} the last tenant admin."},
+        )
+
+
 async def deactivate_user_safely(
     *,
     tenant_id: uuid.UUID,
@@ -466,6 +547,7 @@ async def deactivate_user_safely(
 ) -> User:
     """
     Deactivate a user with last-admin and self-deactivation protection.
+    A deleted user cannot be deactivated: that would turn a final state into one an admin could activate again.
     """
     if caller.id == target_user_id:
         raise HTTPException(
@@ -473,38 +555,10 @@ async def deactivate_user_safely(
             detail={"code": "cannot_deactivate_self", "message": "You cannot deactivate your own account."},
         )
 
-    res = await db.execute(
-        select(User).where(User.tenant_id == tenant_id, User.id == target_user_id)
-    )
-    target_user = res.scalar_one_or_none()
-    if target_user is None:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail={"code": "user_not_found", "message": "User not found."},
-        )
-
-    # Check if target user is an admin
-    admin_role_stmt = select(Role.id).where(Role.tenant_id == tenant_id, Role.name == "tenant_admin")
-    admin_role_id = (await db.execute(admin_role_stmt)).scalar_one_or_none()
-
-    has_admin_role = False
-    if admin_role_id:
-        ur_check = await db.execute(
-            select(UserRole).where(
-                UserRole.tenant_id == tenant_id,
-                UserRole.user_id == target_user_id,
-                UserRole.role_id == admin_role_id,
-            )
-        )
-        has_admin_role = ur_check.scalar_one_or_none() is not None
-
-    if target_user.is_admin or has_admin_role:
-        active_admins = await count_active_tenant_admins(tenant_id, db)
-        if active_admins <= 1:
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail={"code": "last_admin_protection", "message": "Cannot deactivate the last tenant admin."},
-            )
+    target_user = await _load_target_for_update(tenant_id, target_user_id, db)
+    if target_user.status == "deleted":
+        raise _user_deleted()
+    await _refuse_if_last_active_admin(tenant_id=tenant_id, target=target_user, verb="deactivate", db=db)
 
     target_user.status = "deactivated"
     # Revoke all active refresh sessions
@@ -527,3 +581,108 @@ async def deactivate_user_safely(
     )
     return target_user
 
+
+async def activate_user(
+    *,
+    tenant_id: uuid.UUID,
+    caller: User,
+    target_user_id: uuid.UUID,
+    db: AsyncSession,
+    request: Request | None = None,
+) -> User:
+    """
+    Activate a deactivated user again. Only 'deactivated' qualifies (a deleted user never comes back).
+    The refresh tokens were removed when the user was deactivated and are not recreated: the user logs in again.
+    """
+    target_user = await _load_target_for_update(tenant_id, target_user_id, db)
+    if target_user.status == "deleted":
+        raise _user_deleted()
+    if target_user.status != "deactivated":
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail={"code": "user_not_deactivated", "message": "Only a deactivated user can be activated."},
+        )
+
+    target_user.status = "active"
+    target_user.updated_at = datetime.now(UTC)
+    await db.flush()
+
+    await record_audit_event(
+        tenant_id=tenant_id,
+        actor_id=caller.id,
+        action="user:activate",
+        target_type="user",
+        target_id=str(target_user_id),
+        details={"status": "active"},
+        request=request,
+        db=db,
+    )
+    return target_user
+
+
+async def delete_user_safely(
+    *,
+    tenant_id: uuid.UUID,
+    caller: User,
+    target_user_id: uuid.UUID,
+    db: AsyncSession,
+    request: Request | None = None,
+) -> None:
+    """
+    Soft delete with anonymisation. The row stays (audit log, uploaded documents and other foreign keys keep
+    pointing at a valid id); everything personal goes:
+      - name and e-mail are rewritten (the e-mail to a unique non-routable placeholder, so the real one can be reused);
+      - the password hash is cleared, the admin flag is dropped;
+      - refresh tokens, e-mail tokens, role assignments, enrolments and teacher assignments are removed;
+      - invitations sent to the old address are cancelled (if pending) and lose the address.
+    Documents the user uploaded stay, authored by id. The audit event carries only the two ids.
+    """
+    if caller.id == target_user_id:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail={"code": "cannot_delete_self", "message": "You cannot delete your own account."},
+        )
+
+    target = await _load_target_for_update(tenant_id, target_user_id, db)
+    if target.status == "deleted":
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail={"code": "user_already_deleted", "message": "This user has already been deleted."},
+        )
+    await _refuse_if_last_active_admin(tenant_id=tenant_id, target=target, verb="delete", db=db)
+
+    old_email = target.email.lower()
+    placeholder = deleted_user_email(target.id)
+
+    target.status = "deleted"
+    target.email = placeholder
+    target.full_name = DELETED_USER_NAME
+    target.password_hash = None
+    target.is_admin = False
+    target.updated_at = datetime.now(UTC)
+    await db.flush()
+
+    for model in (RefreshToken, EmailToken, UserRole, Enrollment, TeacherAssignment):
+        await db.execute(
+            delete(model).where(model.tenant_id == tenant_id, model.user_id == target_user_id)
+        )
+    await db.execute(
+        update(Invitation)
+        .where(Invitation.tenant_id == tenant_id, func.lower(Invitation.email) == old_email)
+        .values(
+            email=placeholder,
+            status=case((Invitation.status == "pending", "cancelled"), else_=Invitation.status),
+        )
+    )
+    await db.flush()
+
+    await record_audit_event(
+        tenant_id=tenant_id,
+        actor_id=caller.id,
+        action="user:delete",
+        target_type="user",
+        target_id=str(target_user_id),
+        details={"status": "deleted"},
+        request=request,
+        db=db,
+    )

@@ -133,6 +133,7 @@ TEST_FILE_TIERS: dict[str, tuple[str, ...]] = {
     "test_chat_settings_pure.py": ("fast", "security"),  # 6a-12a: settings validation (exact provider names, 6a-5 budget codes, unknown fields) and the change record
     "test_chat_settings_api.py": ("db", "security"),  # 6a-12a: settings GET (creates nothing) and PATCH (upsert, audited changes, tenant only)
     "test_chat_maintenance_pure.py": ("fast", "security"),  # 6a-12b: the maintenance URL's user, null/invalid retention refused before any connection, settings and guard list
+    "test_user_status_migration_0015.py": ("fast", "security"),  # migration 0015: users.status may be deleted; the downgrade refuses while one exists
     "test_chat_retention_migration_0014.py": ("fast", "security"),  # 6a-12b: migration 0014 (nullable retention, 30 to 3650 or null) never changes a row; refusals
     "test_chat_retention.py": ("db", "security"),  # 6a-12b: retention only through app_chat_maint, null keeps everything, usage events, stale pending, blank queue and the purge outbox
     "test_chat_leaks.py": ("db", "security", "slow"),  # 6a-13c: canaries of other tenants, users, classes, removed documents and staff-only fields reach no route, event or prompt
@@ -185,6 +186,7 @@ TEST_FILE_TIERS: dict[str, tuple[str, ...]] = {
     # ── tests that need Postgres and/or Redis ──
     "test_academic_world.py": ("db",),
     "test_admin.py": ("db",),
+    "test_admin_user_lifecycle.py": ("db", "security"),  # activate + soft delete of tenant users, guards, anonymisation
     "test_auth.py": ("db",),
     "test_auth_released_session.py": ("db", "security"),  # 6a-1a (B100): no pooled connection held after the check
     "test_authz_rbac.py": ("db", "security"),
