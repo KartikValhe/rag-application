@@ -27,6 +27,16 @@ export const adminApi = {
     return res.data;
   },
 
+  activateUser: async (userId: string): Promise<User> => {
+    const res = await apiClient.post<User>(`/admin/users/${userId}/activate`);
+    return res.data;
+  },
+
+  /** Soft delete. The server answers 204 with no body, so nothing is read from the response. */
+  deleteUser: async (userId: string): Promise<void> => {
+    await apiClient.delete(`/admin/users/${userId}`);
+  },
+
   inviteUser: async (
     payload: InviteUserPayload
   ): Promise<{ invitation_id: string; email: string; message: string }> => {

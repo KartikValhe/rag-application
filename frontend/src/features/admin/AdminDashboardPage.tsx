@@ -11,6 +11,7 @@ import {
   Input,
   Select,
   Modal,
+  ConfirmDialog,
   Badge,
   Table,
   Column,
@@ -18,6 +19,10 @@ import {
   FileUpload,
 } from "@/components/ui";
 import { AppShell, PageHeader } from "@/components/layout";
+import { getFriendlyError } from "@/api/errorMessages";
+import { usePermission } from "@/hooks/usePermission";
+import { UserActions, type UserAction } from "./components/UserActions";
+import { useUserLifecycleMutations } from "./hooks/useUserLifecycleMutations";
 import { NextLectureCard, TimezoneSettingsCard } from "@/features/timetable";
 import {
   Users,
@@ -29,6 +34,30 @@ import {
   Search,
 } from "lucide-react";
 
+/** The words of each confirmation dialog. */
+const ACTION_COPY: Record<UserAction, { title: string; confirm: string; message: (name: string) => string; success: string }> = {
+  delete: {
+    title: "Delete this user?",
+    confirm: "Delete user",
+    message: (name) =>
+      `${name} will be deleted permanently. This cannot be undone: the person can no longer log in, ever.`,
+    success: "User deleted.",
+  },
+  deactivate: {
+    title: "Deactivate this user?",
+    confirm: "Deactivate user",
+    message: (name) =>
+      `${name} will be logged out and cannot sign in until you activate them again.`,
+    success: "User deactivated.",
+  },
+  activate: {
+    title: "Activate this user?",
+    confirm: "Activate user",
+    message: (name) => `${name} can sign in again with their existing password.`,
+    success: "User activated.",
+  },
+};
+
 const inviteSchema = z.object({
   email: z.string().email("Please enter a valid email"),
   role_name: z.enum(["student", "teacher", "admin"]),
@@ -37,6 +66,9 @@ const inviteSchema = z.object({
 export const AdminDashboardPage: React.FC = () => {
   const { tenantSlug } = useTheme();
   const queryClient = useQueryClient();
+  const { user: currentUser } = usePermission();
+  const lifecycle = useUserLifecycleMutations();
+  const [pendingAction, setPendingAction] = useState<{ action: UserAction; userId: string; name: string } | null>(null);
 
   const [activeTab, setActiveTab] = useState<"users" | "import" | "approvals" | "settings">("users");
   const [searchTerm, setSearchTerm] = useState("");
@@ -87,14 +119,32 @@ export const AdminDashboardPage: React.FC = () => {
     },
   });
 
-  // Deactivate User Mutation
-  const deactivateMutation = useMutation({
-    mutationFn: (userId: string) => adminApi.deactivateUser(userId),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["adminUsers"] });
-      setFeedbackMsg({ type: "success", text: "User deactivated." });
-    },
-  });
+  // Activate / Deactivate / Delete: the mutations live in useUserLifecycleMutations; the dialog below confirms each one.
+  const pendingMutation = pendingAction ? lifecycle[pendingAction.action === "delete" ? "remove" : pendingAction.action] : null;
+
+  const askToConfirm = (action: UserAction, u: User) => {
+    lifecycle.activate.reset();
+    lifecycle.deactivate.reset();
+    lifecycle.remove.reset();
+    setPendingAction({ action, userId: u.id, name: u.full_name });
+  };
+
+  const closeConfirm = () => {
+    if (pendingMutation?.isPending) return;
+    pendingMutation?.reset();
+    setPendingAction(null);
+  };
+
+  const runConfirmed = () => {
+    if (!pendingAction || !pendingMutation) return;
+    const { action } = pendingAction;
+    pendingMutation.mutate(pendingAction.userId, {
+      onSuccess: () => {
+        setPendingAction(null);
+        setFeedbackMsg({ type: "success", text: ACTION_COPY[action].success });
+      },
+    });
+  };
 
   // Approve User Mutation
   const approveMutation = useMutation({
@@ -160,10 +210,12 @@ export const AdminDashboardPage: React.FC = () => {
     inviteMutation.mutate(values);
   };
 
+  // Deleted users are hidden by the backend; the status check keeps one out of the list even if it ever slips through.
   const filteredUsers = (usersData?.items || []).filter(
     (u) =>
-      u.full_name.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      u.email.toLowerCase().includes(searchTerm.toLowerCase())
+      u.status !== "deleted" &&
+      (u.full_name.toLowerCase().includes(searchTerm.toLowerCase()) ||
+        u.email.toLowerCase().includes(searchTerm.toLowerCase()))
   );
 
   const userColumns: Column<User>[] = [
@@ -209,19 +261,7 @@ export const AdminDashboardPage: React.FC = () => {
       key: "actions",
       header: "Actions",
       className: "text-right",
-      render: (u) =>
-        u.status === "active" && !u.is_admin ? (
-          <div className="flex items-center justify-end w-full">
-            <Button
-              size="sm"
-              variant="ghost"
-              className="text-danger hover:bg-danger-surface min-h-[44px] sm:min-h-[32px] px-3"
-              onClick={() => deactivateMutation.mutate(u.id)}
-            >
-              Deactivate
-            </Button>
-          </div>
-        ) : null,
+      render: (u) => <UserActions user={u} currentUserId={currentUser?.id} onAction={askToConfirm} />,
     },
   ];
 
@@ -339,6 +379,7 @@ export const AdminDashboardPage: React.FC = () => {
               isError={isUsersError}
               onRetry={() => void refetchUsers()}
               emptyMessage="No users found."
+              mobileActionsLayout="stacked"
             />
           </div>
         )}
@@ -538,6 +579,21 @@ export const AdminDashboardPage: React.FC = () => {
           </div>
         )}
       </div>
+
+      {/* Confirmation for Activate / Deactivate / Delete */}
+      <ConfirmDialog
+        isOpen={pendingAction !== null}
+        alert
+        initialFocus="cancel"
+        title={pendingAction ? ACTION_COPY[pendingAction.action].title : ""}
+        message={pendingAction ? ACTION_COPY[pendingAction.action].message(pendingAction.name) : ""}
+        confirmText={pendingAction ? ACTION_COPY[pendingAction.action].confirm : "Confirm"}
+        confirmVariant={pendingAction?.action === "activate" ? "primary" : "danger"}
+        isLoading={Boolean(pendingMutation?.isPending)}
+        error={pendingMutation?.isError ? getFriendlyError(pendingMutation.error) : null}
+        onConfirm={runConfirmed}
+        onClose={closeConfirm}
+      />
 
       {/* Invite User Modal */}
       <Modal

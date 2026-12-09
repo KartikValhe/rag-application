@@ -58,6 +58,14 @@ const CODE_MESSAGES: Record<string, string> = {
   not_published: "This class has no published timetable.",
   timetable_conflicts_detected: "The timetable has scheduling conflicts.",
   permission_denied: "You do not have permission to do this.",
+  user_not_deactivated: "Only a deactivated user can be activated.",
+  user_deleted: "This user has been deleted and can no longer be changed.",
+  user_already_deleted: "This user is already deleted.",
+  cannot_delete_self: "You cannot delete your own account.",
+  cannot_deactivate_self: "You cannot deactivate your own account.",
+  last_admin_protection:
+    "This is the last active administrator, so this change is not allowed. Make another person an administrator first.",
+  user_not_found: "We could not find that user. The list has been refreshed.",
   subject_has_documents:
     "This subject still has course materials, including recently deleted ones. Remove them before deleting the subject.",
 };

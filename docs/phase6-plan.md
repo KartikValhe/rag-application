@@ -2122,6 +2122,20 @@ React Router future flags (B198), a smoke subset of the browser tests, and a CI 
 
 ---
 
+#### User lifecycle UI build record (2026-12-09, not committed)
+
+Users Directory (`/admin`): Activate, Deactivate and Delete, each with a confirmation. Frontend only; no backend or CI change, no new dependency. The contract is `docs/api/phase4.md` section 7.
+
+- **Root cause.** The Actions cell showed Deactivate only for `active && !is_admin` and returned nothing otherwise: no Delete anywhere, no Activate for a deactivated (or rejected) user, and no action on any admin row. Nothing was hidden by CSS or hover; the buttons were never rendered.
+- **Rules built.** `active`: Deactivate and Delete. `deactivated`: Activate and Delete. `pending`: nothing (as before). `deleted`: not listed (the backend hides it; the page also filters it out). Another admin's row now has actions (the backend guards the last admin); the signed-in admin's own row shows "This is you" and no action. Gated with `<Can permission="user:manage">`.
+- **Files.** `api/admin.ts` (`activateUser`, `deleteUser`: DELETE answers 204 with no body, nothing is read from it), `api/types.ts` (status `deleted`), `api/errorMessages.ts` (seven codes: user_not_deactivated, user_deleted, user_already_deleted, cannot_delete_self, cannot_deactivate_self, last_admin_protection, user_not_found), `features/admin/hooks/useUserLifecycleMutations.ts` (new), `features/admin/components/UserActions.tsx` (new), `features/admin/AdminDashboardPage.tsx`.
+- **Deviation to note.** The brief said to add the mutations to "the existing mutation hooks". The admin page had none (its mutations were inline in the page), so a new hook file holds the three lifecycle mutations and the old inline Deactivate mutation was moved into it. The invite, approve, reject, import and registration-mode mutations stay inline, unchanged.
+- **Confirmation and refresh.** `ConfirmDialog` (unchanged), `alert` mode, focus on Cancel; Delete and Deactivate use the danger style, Activate the primary style. A refusal shows its error-table message inside the dialog and the dialog stays open. After success the dialog closes, a message shows, and the list is refreshed; Delete also removes the row from the cached list at once (and lowers the total), and a failed call refreshes the list too, so a refused or already-deleted user leaves no stale row.
+- **Mobile.** Table `mobileActionsLayout="stacked"`: full-width buttons, one under the other, `min-h-[44px]`, always visible, labels like "Delete Ann Active" for screen readers.
+- **Tests (first, shown failing: 28 of 35 failed for the right reasons).** `features/admin/__tests__/userLifecycleApi.test.tsx` (final url and method by `axios.getUri`, 204 body, seven messages) and `UsersDirectoryActions.test.tsx` (status rules, own row, permission, dialogs, success and refusal paths, 44 px, no hover-only class). Vitest, no timers.
+- **Break-and-restore.** 13 mutations (no Activate, weak delete warning, own row with actions, no permission gate, wrong method, 204 body read, stale row, refusal not shown, no 44 px, deleted listed, missing error code, no confirmation, hover-only actions): each turned a test red; sources restored.
+- **Not covered by a test.** The bottom-sheet look of the dialog (shared `Modal`, tested elsewhere), real wrapping and no sideways scroll at 360 px (class check only), the "This is you" label. The 360 px check was NOT run in a browser yet; it is a manual checklist for the owner.
+
 ### Phase 6b complete (2026-12-07)
 
 The student chat frontend is built and tested against a mock API and real recorded streams. It has not been shown to real students, and some checks are the owner's (see the checklist).

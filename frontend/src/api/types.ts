@@ -6,7 +6,7 @@ export interface User {
   email: string;
   full_name: string;
   is_admin: boolean;
-  status: "pending" | "active" | "deactivated";
+  status: "pending" | "active" | "deactivated" | "deleted";
   created_at: string;
 }
 
